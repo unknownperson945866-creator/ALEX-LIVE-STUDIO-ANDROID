@@ -14,11 +14,14 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
+    private var isStopping = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -61,6 +64,9 @@ class ScreenCaptureService : Service() {
 
         val reader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 2)
         imageReader = reader
+        reader.setOnImageAvailableListener({ source ->
+            source.acquireLatestImage()?.close()
+        }, Handler(Looper.getMainLooper()))
         projection?.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
                 stopCapture()
