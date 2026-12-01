@@ -1,9 +1,14 @@
 package com.alexlive.studio
 
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,45 +54,86 @@ private val Accent = Color(0xFFE53945)
 private val Muted = Color(0xFF9AA4B5)
 
 class MainActivity : ComponentActivity() {
+    private val capturePermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+                action = ScreenCaptureService.ACTION_START
+                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, result.data)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+            setCaptureState(true)
+        } else {
+            setCaptureState(false, "Screen capture permission was not granted.")
+        }
+    }
+
+    private var captureStateListener: ((Boolean, String) -> Unit)? = null
+
+    private fun setCaptureState(active: Boolean, message: String = if (active) "Screen capture session active" else "Screen capture stopped") {
+        captureStateListener?.invoke(active, message)
+    }
+
+    private fun requestScreenCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        capturePermission.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun stopScreenCapture() {
+        startService(Intent(this, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
+        setCaptureState(false)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            var isCapturing by remember { mutableStateOf(false) }
+            var captureMessage by remember { mutableStateOf("Screen capture is ready") }
+            captureStateListener = { active, message ->
+                isCapturing = active
+                captureMessage = message
+            }
             MaterialTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = Background
-                ) {
-                    AlexDashboard()
+                Surface(modifier = Modifier.fillMaxSize(), color = Background) {
+                    AlexDashboard(
+                        isCapturing = isCapturing,
+                        captureMessage = captureMessage,
+                        onStartCapture = ::requestScreenCapture,
+                        onStopCapture = ::stopScreenCapture
+                    )
                 }
             }
         }
     }
+
+    override fun onDestroy() {
+        captureStateListener = null
+        super.onDestroy()
+    }
 }
 
 @Composable
-private fun AlexDashboard() {
+private fun AlexDashboard(
+    isCapturing: Boolean,
+    captureMessage: String,
+    onStartCapture: () -> Unit,
+    onStopCapture: () -> Unit
+) {
     var selectedTab by remember { mutableStateOf("Studio") }
-    var streamStatus by remember { mutableStateOf("Ready to set up") }
+    val streamStatus = if (isCapturing) "Screen capture active — streaming is not connected yet." else "Ready to set up"
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Background)
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+        modifier = Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("ALEX", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black)
                 Text("LIVE STUDIO", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
             }
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(50)) {
-                Text("●  OFFLINE", color = Muted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(if (isCapturing) "●  CAPTURING" else "●  OFFLINE", color = if (isCapturing) Accent else Muted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -96,11 +142,7 @@ private fun AlexDashboard() {
             Text("Everything you need to go live, in one place.", color = Muted, fontSize = 14.sp)
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(22.dp)
-        ) {
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Videocam, contentDescription = null, tint = Accent)
@@ -108,22 +150,20 @@ private fun AlexDashboard() {
                 }
                 Text(streamStatus, color = Muted, fontSize = 13.sp)
                 Button(
-                    onClick = { streamStatus = "Streaming setup will be available in the capture phase." },
+                    onClick = if (isCapturing) onStopCapture else onStartCapture,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Accent),
                     shape = RoundedCornerShape(13.dp)
-                ) {
-                    Text("SET UP LIVE STREAM", fontWeight = FontWeight.Bold)
-                }
+                ) { Text(if (isCapturing) "STOP SCREEN CAPTURE" else "START SCREEN CAPTURE", fontWeight = FontWeight.Bold) }
             }
         }
 
         Text("STUDIO TOOLS", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ToolRow(Icons.Default.Monitor, "Screen capture", "Share your Android screen")
-            ToolRow(Icons.Default.CameraAlt, "Camera", "Add a camera source")
-            ToolRow(Icons.Default.Mic, "Audio mixer", "Microphone and audio controls")
-            ToolRow(Icons.Default.Chat, "Live chat", "Read your audience messages")
+            ToolRow(Icons.Default.Monitor, "Screen capture", if (isCapturing) captureMessage else "Tap to share your Android screen", onClick = if (isCapturing) onStopCapture else onStartCapture)
+            ToolRow(Icons.Default.CameraAlt, "Camera", "Camera source — coming next")
+            ToolRow(Icons.Default.Mic, "Audio mixer", "Microphone and audio controls — coming next")
+            ToolRow(Icons.Default.Chat, "Live chat", "Read your audience messages — coming later")
             ToolRow(Icons.Default.Settings, "Settings", "Stream quality and preferences")
         }
 
@@ -136,12 +176,7 @@ private fun AlexDashboard() {
         Spacer(modifier = Modifier.height(4.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             listOf("Studio", "Scenes", "Chat", "Settings").forEach { tab ->
-                Button(
-                    onClick = { selectedTab = tab },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (selectedTab == tab) Accent else Panel
-                    )
-                ) {
+                Button(onClick = { selectedTab = tab }, colors = ButtonDefaults.buttonColors(containerColor = if (selectedTab == tab) Accent else Panel)) {
                     Text(tab, fontSize = 11.sp)
                 }
             }
@@ -150,16 +185,13 @@ private fun AlexDashboard() {
 }
 
 @Composable
-private fun ToolRow(icon: ImageVector, title: String, subtitle: String) {
+private fun ToolRow(icon: ImageVector, title: String, subtitle: String, onClick: (() -> Unit)? = null) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         colors = CardDefaults.cardColors(containerColor = Panel),
         shape = RoundedCornerShape(16.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = Accent)
             Column(modifier = Modifier.padding(start = 13.dp)) {
                 Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
