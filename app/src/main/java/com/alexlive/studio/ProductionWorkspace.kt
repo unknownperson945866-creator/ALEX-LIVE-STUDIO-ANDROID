@@ -1,5 +1,8 @@
 package com.alexlive.studio
 
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,12 +29,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -118,19 +123,18 @@ internal fun StudioWorkspacePage(
 
 @Composable
 internal fun VisualSceneEditorPage() {
-    var layers by remember {
-        mutableStateOf(
-            listOf(
-                CanvasLayer(1, "Gameplay capture", "Screen", 0.04f, 0.06f, 0.92f, 0.78f),
-                CanvasLayer(2, "Stream title", "Text", 0.08f, 0.72f, 0.50f, 0.16f),
-                CanvasLayer(3, "Webcam frame", "Camera", 0.72f, 0.58f, 0.22f, 0.30f)
-            )
-        )
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var layers by remember(context) {
+        mutableStateOf(loadSavedLayers(context))
     }
     var selectedId by remember { mutableStateOf(1) }
     var nextId by remember { mutableStateOf(4) }
-    var sceneName by remember { mutableStateOf("Main Gameplay") }
+    var sceneName by remember { mutableStateOf(loadSavedSceneName(context)) }
     val selected = layers.firstOrNull { it.id == selectedId }
+
+    LaunchedEffect(layers, sceneName) {
+        saveSceneEditorState(context, sceneName, layers)
+    }
 
     fun updateLayer(updated: CanvasLayer) {
         layers = layers.map { if (it.id == updated.id) updated else it }
@@ -229,7 +233,7 @@ internal fun VisualSceneEditorPage() {
                 }
             }
         }
-        InfoCard("Current phase", "The canvas supports selecting layers, visibility, adding sample source layers and adjusting position and size. Changes are held in this app session. Real camera, image, browser and screen-frame rendering plus persistent scene saving are not connected yet.")
+        InfoCard("Scene saving", "Layer names, visibility, position, size and the selected scene name are saved on this device and restored when you reopen the editor. These are still layout definitions: live camera, browser, image and screen-frame rendering are not connected yet.")
     }
 }
 
@@ -242,4 +246,62 @@ private fun TransformSlider(label: String, value: Float, onValueChange: (Float) 
         }
         Slider(value = value.coerceIn(0f, 1f), onValueChange = onValueChange, valueRange = 0f..1f)
     }
+}
+
+
+private const val SCENE_EDITOR_PREFS = "alex_scene_editor"
+private const val SCENE_LAYERS_KEY = "layers_json"
+private const val SCENE_NAME_KEY = "scene_name"
+
+private fun loadSavedSceneName(context: Context): String =
+    context.getSharedPreferences(SCENE_EDITOR_PREFS, Context.MODE_PRIVATE)
+        .getString(SCENE_NAME_KEY, "Main Gameplay") ?: "Main Gameplay"
+
+private fun loadSavedLayers(context: Context): List<CanvasLayer> {
+    val defaults = listOf(
+        CanvasLayer(1, "Gameplay capture", "Screen", 0.04f, 0.06f, 0.92f, 0.78f),
+        CanvasLayer(2, "Stream title", "Text", 0.08f, 0.72f, 0.50f, 0.16f),
+        CanvasLayer(3, "Webcam frame", "Camera", 0.72f, 0.58f, 0.22f, 0.30f)
+    )
+    return try {
+        val raw = context.getSharedPreferences(SCENE_EDITOR_PREFS, Context.MODE_PRIVATE)
+            .getString(SCENE_LAYERS_KEY, null) ?: return defaults
+        val array = JSONArray(raw)
+        if (array.length() == 0) return defaults
+        (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            CanvasLayer(
+                id = item.getInt("id"),
+                name = item.getString("name"),
+                kind = item.getString("kind"),
+                x = item.getDouble("x").toFloat(),
+                y = item.getDouble("y").toFloat(),
+                width = item.getDouble("width").toFloat(),
+                height = item.getDouble("height").toFloat(),
+                visible = item.optBoolean("visible", true)
+            )
+        }
+    } catch (_: Exception) {
+        defaults
+    }
+}
+
+private fun saveSceneEditorState(context: Context, sceneName: String, layers: List<CanvasLayer>) {
+    val array = JSONArray()
+    layers.forEach { layer ->
+        array.put(JSONObject().apply {
+            put("id", layer.id)
+            put("name", layer.name)
+            put("kind", layer.kind)
+            put("x", layer.x.toDouble())
+            put("y", layer.y.toDouble())
+            put("width", layer.width.toDouble())
+            put("height", layer.height.toDouble())
+            put("visible", layer.visible)
+        })
+    }
+    context.getSharedPreferences(SCENE_EDITOR_PREFS, Context.MODE_PRIVATE).edit()
+        .putString(SCENE_NAME_KEY, sceneName)
+        .putString(SCENE_LAYERS_KEY, array.toString())
+        .apply()
 }
