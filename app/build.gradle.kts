@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.alexlive.studio"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.alexlive.studio"
