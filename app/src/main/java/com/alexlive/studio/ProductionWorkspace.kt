@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.view.TextureView
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,6 +55,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -78,41 +81,47 @@ internal fun StudioWorkspacePage(
     onOpenScenes: () -> Unit
 ) {
     var activeScene by remember { mutableStateOf("Main Gameplay") }
-    val liveFrame by CaptureFrameStore.frame.collectAsState()
+    var previewTexture by remember { mutableStateOf<TextureView?>(null) }
+    val engineStatus by StreamEngineBridge.status.collectAsState()
+    LaunchedEffect(previewTexture, engineStatus.captureActive) {
+        val view = previewTexture
+        if (view != null && engineStatus.captureActive) StreamEngineBridge.attachPreview(view)
+        if (!engineStatus.captureActive) StreamEngineBridge.detachPreview()
+    }
+    DisposableEffect(Unit) {
+        onDispose { StreamEngineBridge.detachPreview() }
+    }
     PageFrame("Studio", "ALEX LIVE • Production control room") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(8.dp).background(if (isCapturing) Green else TextMuted, RoundedCornerShape(50)))
-            Text(if (isCapturing) "CAPTURE ACTIVE" else "STUDIO OFFLINE", color = if (isCapturing) Green else TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.size(8.dp).background(if (engineStatus.captureActive) Green else TextMuted, RoundedCornerShape(50)))
+            Text(if (engineStatus.streaming) "LIVE" else if (engineStatus.captureActive) "CAPTURE ACTIVE" else "STUDIO OFFLINE", color = if (engineStatus.streaming || engineStatus.captureActive) Green else TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text("1080p • 16:9", color = TextMuted, fontSize = 10.sp)
+            Text("720p • 30 FPS", color = TextMuted, fontSize = 10.sp)
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF05070B)), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("PROGRAM", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text(if (liveFrame != null) "LIVE PREVIEW" else "NO VIDEO FRAME", color = if (liveFrame != null) Green else TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(if (engineStatus.captureActive) "ENCODER PREVIEW" else "NO SIGNAL", color = if (engineStatus.captureActive) Green else TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(
                     Modifier.fillMaxWidth().height(230.dp).background(Color(0xFF111722), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (liveFrame != null) {
-                        Image(
-                            bitmap = liveFrame!!.asImageBitmap(),
-                            contentDescription = "Live screen capture preview",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit
-                        )
-                    } else {
+                    AndroidView(
+                        factory = { viewContext -> TextureView(viewContext).also { previewTexture = it } },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (!engineStatus.captureActive) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Text("ALEX LIVE STUDIO", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                            Text(if (isCapturing) "Waiting for first screen frame…" else "Start screen capture to see your display here.", color = TextMuted, fontSize = 11.sp)
+                            Text("Start screen capture to activate the encoder preview.", color = TextMuted, fontSize = 11.sp)
                         }
                     }
                     Text(activeScene.uppercase(), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.BottomStart).padding(9.dp).background(Color(0xCC090B10), RoundedCornerShape(5.dp)).padding(horizontal = 8.dp, vertical = 5.dp))
                 }
-                Text(captureMessage, color = TextMuted, fontSize = 10.sp)
+                Text(engineStatus.message.ifBlank { captureMessage }, color = TextMuted, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = if (isCapturing) onStopCapture else onStartCapture,
@@ -140,7 +149,7 @@ internal fun StudioWorkspacePage(
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("PRODUCTION STATUS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                Text("Screen capture frames are now routed to the studio preview. Encoding, RTMP streaming and recording are not connected yet.", color = TextMuted, fontSize = 11.sp)
+                Text("Native H.264/AAC encoder is prepared for screen capture, RTMP publishing and local MP4 recording. Confirm each feature on your device before relying on it.", color = TextMuted, fontSize = 11.sp)
             }
         }
     }
