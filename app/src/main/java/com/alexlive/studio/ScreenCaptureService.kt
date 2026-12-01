@@ -161,6 +161,9 @@ class ScreenCaptureService : Service(), ConnectChecker {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
             val activeProjection = projection ?: error("Android did not create a MediaProjection session")
+            // ScreenSource receives an already-oriented MediaProjection frame; camera auto-rotation
+            // must be disabled or the GL preview can remain blank on some Android devices.
+            genericStream?.getGlInterface()?.setCameraOrientation(0)
             genericStream?.changeVideoSource(ScreenSource(applicationContext, activeProjection))
             val audioMessage = try {
                 genericStream?.changeAudioSource(MixAudioSource(activeProjection))
