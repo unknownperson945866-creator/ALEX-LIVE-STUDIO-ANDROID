@@ -1,11 +1,18 @@
 package com.alexlive.studio
 
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,10 +72,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 private val AppBackground = Color(0xFF090B10)
 private val Panel = Color(0xFF151923)
@@ -293,51 +305,252 @@ private fun StudioPage(isCapturing: Boolean, captureMessage: String, onStartCapt
     }
 }
 
+private data class SceneSource(val id: Int, val type: String, val name: String, val visible: Boolean = true)
+private data class StudioScene(val id: Int, val name: String, val sources: List<SceneSource>)
+
 @Composable
 private fun ScenesPage() {
-    var selectedScene by remember { mutableStateOf("Starting Soon") }
-    val scenes = remember { mutableStateListOf("Starting Soon", "Main Gameplay", "BRB", "Ending") }
-    val sources = remember { mutableStateListOf("Screen capture") }
-    PageFrame("Scenes", "Create and organize layouts for different moments.") {
-        Text("YOUR SCENES", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        scenes.forEach { scene ->
-            Row(Modifier.fillMaxWidth().background(if (selectedScene == scene) PanelAlt else Panel, RoundedCornerShape(14.dp)).clickable { selectedScene = scene }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Layers, contentDescription = null, tint = if (selectedScene == scene) Accent else TextMuted)
-                Text(scene, color = Color.White, modifier = Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.SemiBold)
-                if (selectedScene == scene) Text("ACTIVE", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    var scenes by remember {
+        mutableStateOf(
+            listOf(
+                StudioScene(1, "Starting Soon", listOf(SceneSource(1, "Text", "Starting Soon title"))),
+                StudioScene(2, "Main Gameplay", listOf(SceneSource(2, "Screen", "Screen capture"))),
+                StudioScene(3, "BRB", listOf(SceneSource(3, "Text", "Be right back"))),
+                StudioScene(4, "Ending", listOf(SceneSource(4, "Text", "Thanks for watching")))
+            )
+        )
+    }
+    var nextId by remember { mutableStateOf(5) }
+    var editingId by remember { mutableStateOf<Int?>(null) }
+    var sourceEditorId by remember { mutableStateOf<Int?>(null) }
+    val editing = scenes.firstOrNull { it.id == editingId }
+
+    fun updateScene(updated: StudioScene) {
+        scenes = scenes.map { if (it.id == updated.id) updated else it }
+    }
+
+    if (editing == null) {
+        PageFrame("Scenes", "Build separate layouts for every moment of your stream.") {
+            Text("YOUR SCENES", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            scenes.forEach { scene ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { editingId = scene.id },
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(15.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Layers, tint = Accent, contentDescription = null)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(scene.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("${scene.sources.size} sources • Tap to edit", color = TextMuted, fontSize = 11.sp)
+                        }
+                        Text("EDIT  ›", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
+            Button(
+                onClick = {
+                    val id = nextId++
+                    scenes = scenes + StudioScene(id, "New Scene", emptyList())
+                    editingId = id
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Accent)
+            ) { Icon(Icons.Default.Add, contentDescription = null); Text("  Create scene") }
+            InfoCard("Scene editor", "Open any scene to rename it, add sources, edit source names, hide/show sources, and remove items.")
         }
-        Button(onClick = { val next = "Scene ${scenes.size + 1}"; scenes.add(next); selectedScene = next }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
-            Icon(Icons.Default.Add, contentDescription = null); Text("  Add scene")
-        }
-        InfoCard("Selected scene", selectedScene)
-        Text("SOURCES", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        sources.forEach { source ->
-            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Monitor, contentDescription = null, tint = Accent)
-                Text(source, color = Color.White, modifier = Modifier.weight(1f).padding(start = 10.dp))
-                TextButton(onClick = { sources.remove(source) }) { Text("Remove", color = Accent) }
+    } else {
+        PageFrame("Scene editor", "Editing: ${editing.name}") {
+            TextButton(onClick = { editingId = null; sourceEditorId = null }) { Text("‹ Back to all scenes", color = Accent) }
+            OutlinedTextField(
+                value = editing.name,
+                onValueChange = { updateScene(editing.copy(name = it)) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Scene name") },
+                singleLine = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    val copyId = nextId++
+                    scenes = scenes + editing.copy(id = copyId, name = "${editing.name} Copy")
+                    editingId = copyId
+                }, colors = ButtonDefaults.buttonColors(containerColor = PanelAlt)) { Text("Duplicate") }
+                Button(onClick = {
+                    if (scenes.size > 1) {
+                        scenes = scenes.filterNot { it.id == editing.id }
+                        editingId = null
+                    }
+                }, enabled = scenes.size > 1, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D2630))) { Text("Delete scene") }
             }
+            Text("ADD SOURCE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf("Screen", "Camera", "Image").forEach { type ->
+                    Button(onClick = {
+                        val src = SceneSource(nextId++, type, when(type) {
+                            "Screen" -> "Screen capture"
+                            "Camera" -> "Camera source"
+                            else -> "Image source"
+                        })
+                        updateScene(editing.copy(sources = editing.sources + src))
+                    }, colors = ButtonDefaults.buttonColors(containerColor = PanelAlt)) { Text(type, fontSize = 11.sp) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf("Text", "Browser").forEach { type ->
+                    Button(onClick = {
+                        val src = SceneSource(nextId++, type, if (type == "Text") "New text" else "Browser source")
+                        updateScene(editing.copy(sources = editing.sources + src))
+                    }, colors = ButtonDefaults.buttonColors(containerColor = PanelAlt)) { Text(type, fontSize = 11.sp) }
+                }
+            }
+            Text("SCENE SOURCES", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (editing.sources.isEmpty()) InfoCard("No sources yet", "Add a source above to start building this scene.")
+            editing.sources.forEach { source ->
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(13.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Tune, tint = Accent, contentDescription = null)
+                            Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                Text(source.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("${source.type} source", color = TextMuted, fontSize = 10.sp)
+                            }
+                            Switch(checked = source.visible, onCheckedChange = { visible ->
+                                updateScene(editing.copy(sources = editing.sources.map { if (it.id == source.id) it.copy(visible = visible) else it }))
+                            })
+                        }
+                        OutlinedTextField(
+                            value = source.name,
+                            onValueChange = { name ->
+                                updateScene(editing.copy(sources = editing.sources.map { if (it.id == source.id) it.copy(name = name) else it }))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Source name") },
+                            singleLine = true
+                        )
+                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(onClick = {
+                                updateScene(editing.copy(sources = editing.sources.filterNot { it.id == source.id }))
+                            }) { Text("Remove source", color = Accent) }
+                        }
+                    }
+                }
+            }
+            InfoCard("Rendering status", "This editor saves scene layout in the current app session. Actual camera, image, browser and text rendering will be connected to the production canvas in a later phase.")
         }
-        Button(onClick = { if ("Camera source (setup pending)" !in sources) sources.add("Camera source (setup pending)") }, colors = ButtonDefaults.buttonColors(containerColor = PanelAlt)) {
-            Icon(Icons.Default.Add, contentDescription = null); Text("  Add camera source")
-        }
-        Text("Scene selection and source lists work locally. Camera rendering and drag-and-drop composition are planned for the Studio phase.", color = TextMuted, fontSize = 11.sp)
     }
 }
 
 @Composable
 private fun AudioPage() {
-    var micEnabled by remember { mutableStateOf(true) }
-    var systemAudioEnabled by remember { mutableStateOf(true) }
-    var micLevel by remember { mutableStateOf(0.75f) }
-    var systemLevel by remember { mutableStateOf(0.65f) }
-    PageFrame("Audio mixer", "Mixer layout and controls foundation.") {
-        ToggleCard("Microphone", "Input control UI", micEnabled) { micEnabled = it }
-        SliderCard("Microphone level", micLevel) { micLevel = it }
-        ToggleCard("System audio", "Device audio source control UI", systemAudioEnabled) { systemAudioEnabled = it }
-        SliderCard("System audio level", systemLevel) { systemLevel = it }
-        InfoCard("Audio engine", "These are interface controls only. Real audio routing, monitoring and mixing will be implemented in Phase 3.")
+    val context = LocalContext.current
+    var micTesting by remember { mutableStateOf(false) }
+    var micLevel by remember { mutableStateOf(0f) }
+    var micError by remember { mutableStateOf("") }
+    var permissionGranted by remember {
+        mutableStateOf(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionGranted = granted
+        if (granted) {
+            micError = ""
+            micTesting = true
+        } else {
+            micError = "Microphone permission was denied. Allow it in Android app permissions to test the mic."
+        }
+    }
+
+    LaunchedEffect(micTesting) {
+        if (!micTesting) {
+            micLevel = 0f
+        } else {
+            withContext(Dispatchers.IO) {
+                var recorder: AudioRecord? = null
+                try {
+                    val sampleRate = 44100
+                    val minBuffer = AudioRecord.getMinBufferSize(
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT
+                    )
+                    if (minBuffer <= 0) throw IllegalStateException("This device did not provide a supported microphone buffer.")
+                    recorder = AudioRecord(
+                        MediaRecorder.AudioSource.MIC,
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        maxOf(minBuffer, 4096)
+                    )
+                    if (recorder.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("The microphone could not be initialized.")
+                    recorder.startRecording()
+                    val samples = ShortArray(1024)
+                    while (currentCoroutineContext().isActive) {
+                        val count = recorder.read(samples, 0, samples.size)
+                        if (count > 0) {
+                            var sum = 0.0
+                            for (i in 0 until count) {
+                                val value = samples[i].toDouble()
+                                sum += value * value
+                            }
+                            val rms = kotlin.math.sqrt(sum / count).toFloat() / 32768f
+                            val normalized = (rms * 5f).coerceIn(0f, 1f)
+                            withContext(Dispatchers.Main) { micLevel = normalized }
+                        } else if (count < 0) {
+                            throw IllegalStateException("Microphone read failed (code $count).")
+                        }
+                    }
+                } catch (error: SecurityException) {
+                    withContext(Dispatchers.Main) {
+                        micTesting = false
+                        micError = "Microphone permission is required. Please allow it and try again."
+                    }
+                } catch (error: Exception) {
+                    withContext(Dispatchers.Main) {
+                        micTesting = false
+                        micError = error.message ?: "Microphone test could not start."
+                    }
+                } finally {
+                    try { recorder?.stop() } catch (_: Exception) {}
+                    recorder?.release()
+                }
+            }
+        }
+    }
+
+    PageFrame("Audio mixer", "Test your real microphone input and prepare your audio controls.") {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Mic, tint = Accent, contentDescription = null)
+                    Text("Microphone test", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 9.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text(if (micTesting) "LISTENING" else "STOPPED", color = if (micTesting) Green else TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(Modifier.fillMaxWidth().height(13.dp).background(PanelAlt, RoundedCornerShape(20.dp))) {
+                    Box(Modifier.fillMaxWidth(micLevel.coerceIn(0.02f, 1f)).height(13.dp).background(if (micLevel > 0.8f) Accent else Green, RoundedCornerShape(20.dp)))
+                }
+                Text(if (micTesting) "Speak normally to see the live input level." else "Start the test and speak to check your microphone.", color = TextMuted, fontSize = 12.sp)
+                Button(
+                    onClick = {
+                        if (micTesting) {
+                            micTesting = false
+                        } else if (permissionGranted) {
+                            micError = ""
+                            micTesting = true
+                        } else {
+                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                ) { Text(if (micTesting) "Stop microphone test" else "Start microphone test") }
+                if (micError.isNotBlank()) Text(micError, color = Color(0xFFFF8A80), fontSize = 12.sp)
+                Text("The test measures microphone level only. It does not record or upload your voice.", color = TextMuted, fontSize = 11.sp)
+            }
+        }
+        InfoCard("Microphone", "The real microphone input test is available above. Playback monitoring is intentionally off to prevent speaker feedback.")
+        InfoCard("System audio", "Android device-audio capture depends on MediaProjection playback-capture support and app permissions. The system audio mixer is not connected yet.")
+        InfoCard("Mixer status", "Live audio mixing, noise reduction, monitoring and stream routing are still under development.")
     }
 }
 
