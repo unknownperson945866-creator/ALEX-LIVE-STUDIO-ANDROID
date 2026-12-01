@@ -212,9 +212,9 @@ private fun AlexLiveApp(
             Box(Modifier.weight(1f).fillMaxSize()) {
                 when (selectedPage) {
                     "home" -> DashboardPage(isCapturing, captureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
-                    "studio" -> StudioPage(isCapturing, captureMessage, onStartCapture, onStopCapture)
-                    "scenes" -> ScenesPage()
-                    "audio" -> AudioPage()
+                    "studio" -> StudioWorkspacePage(isCapturing, captureMessage, onStartCapture, onStopCapture, onOpenScenes = { selectedPage = "scenes" })
+                    "scenes" -> VisualSceneEditorPage()
+                    "audio" -> AudioMixerPage()
                     "chat" -> ChatPage()
                     "overlays" -> OverlaysPage()
                     "recordings" -> RecordingsPage()
@@ -440,7 +440,7 @@ private fun ScenesPage() {
 }
 
 @Composable
-private fun AudioPage() {
+private fun AudioMixerPage() {
     val context = LocalContext.current
     var micTesting by remember { mutableStateOf(false) }
     var micLevel by remember { mutableStateOf(0f) }
