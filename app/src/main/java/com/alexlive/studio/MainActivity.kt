@@ -214,7 +214,7 @@ private fun AlexLiveApp(
             Box(Modifier.weight(1f).fillMaxSize()) {
                 when (selectedPage) {
                     "home" -> DashboardPage(isCapturing, captureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
-                    "studio" -> StudioWorkspacePage(isCapturing, captureMessage, onStartCapture, onStopCapture, onOpenScenes = { selectedPage = "scenes" })
+                    "studio" -> ObsStudioWorkspacePage(isCapturing, captureMessage, onStartCapture, onStopCapture, onOpenScenes = { selectedPage = "scenes" }, onOpenDestinations = { selectedPage = "destinations" })
                     "scenes" -> VisualSceneEditorPage()
                     "audio" -> AudioMixerPage()
                     "chat" -> ChatPage()
