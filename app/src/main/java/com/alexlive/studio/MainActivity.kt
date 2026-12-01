@@ -82,12 +82,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-private val AppBackground = Color(0xFF090B10)
-private val Panel = Color(0xFF151923)
-private val PanelAlt = Color(0xFF1D2330)
-private val Accent = Color(0xFFE53945)
-private val TextMuted = Color(0xFF9AA4B5)
-private val Green = Color(0xFF39C98A)
+internal val AppBackground = Color(0xFF090B10)
+internal val Panel = Color(0xFF151923)
+internal val PanelAlt = Color(0xFF1D2330)
+internal val Accent = Color(0xFFE53945)
+internal val TextMuted = Color(0xFF9AA4B5)
+internal val Green = Color(0xFF39C98A)
 
 private data class PageItem(val id: String, val title: String, val icon: ImageVector)
 
@@ -228,7 +228,7 @@ private fun AlexLiveApp(
 }
 
 @Composable
-private fun PageFrame(title: String, subtitle: String, content: @Composable () -> Unit) {
+internal fun PageFrame(title: String, subtitle: String, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().background(AppBackground).verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -445,6 +445,11 @@ private fun AudioMixerPage() {
     var micTesting by remember { mutableStateOf(false) }
     var micLevel by remember { mutableStateOf(0f) }
     var micError by remember { mutableStateOf("") }
+    var selectedAudioMode by remember { mutableStateOf("Software mode") }
+    var micFader by remember { mutableStateOf(0.8f) }
+    var systemFader by remember { mutableStateOf(0.7f) }
+    var micMuted by remember { mutableStateOf(false) }
+    var systemMuted by remember { mutableStateOf(false) }
     var permissionGranted by remember {
         mutableStateOf(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
@@ -550,7 +555,42 @@ private fun AudioMixerPage() {
         }
         InfoCard("Microphone", "The real microphone input test is available above. Playback monitoring is intentionally off to prevent speaker feedback.")
         InfoCard("System audio", "Android device-audio capture depends on MediaProjection playback-capture support and app permissions. The system audio mixer is not connected yet.")
-        InfoCard("Mixer status", "Live audio mixing, noise reduction, monitoring and stream routing are still under development.")
+        InfoCard("Mixer status", "The microphone meter is live, but audio faders are not yet connected to a stream encoder.")
+
+        Text("AUDIO MODE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        listOf("Software mode", "External mixer", "Loopback mode").forEach { mode ->
+            Row(Modifier.fillMaxWidth().background(if (selectedAudioMode == mode) PanelAlt else Panel, RoundedCornerShape(12.dp)).clickable { selectedAudioMode = mode }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(mode, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(when (mode) { "Software mode" -> "Uses the device microphone test path."; "External mixer" -> "For a separate physical audio interface or mixer."; else -> "System playback capture is device/app dependent and not connected yet." }, color = TextMuted, fontSize = 10.sp)
+                }
+                if (selectedAudioMode == mode) Text("SELECTED", color = Green, fontSize = 9.sp)
+            }
+        }
+        Text("INPUT CHANNELS", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("Microphone", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Live level test above • fader is a setup control only", color = TextMuted, fontSize = 10.sp) }
+                    Switch(checked = !micMuted, onCheckedChange = { micMuted = !it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Mic level", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("${(micFader * 100).toInt()}%", color = Accent, fontSize = 10.sp) }
+                Slider(value = micFader, onValueChange = { micFader = it })
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("System / game audio", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Not connected • Android playback capture required", color = TextMuted, fontSize = 10.sp) }
+                    Switch(checked = !systemMuted, onCheckedChange = { systemMuted = !it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("System level", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("${(systemFader * 100).toInt()}%", color = Accent, fontSize = 10.sp) }
+                Slider(value = systemFader, onValueChange = { systemFader = it })
+                Text("Changing this fader currently changes the interface value only; it does not capture or alter device audio.", color = TextMuted, fontSize = 10.sp)
+            }
+        }
+        InfoCard("Discord / voice chat", "Android normally grants microphone access to one app at a time. A separate Discord app and this studio cannot be assumed to share the mic. External mixer routing or supported device-specific capture needs separate testing.")
+        InfoCard("Privacy", "No microphone audio is recorded or uploaded by the level test. Stream routing is not active in this build.")
     }
 }
 
@@ -660,7 +700,7 @@ private fun ClickableRow(title: String, subtitle: String, icon: ImageVector, onC
 }
 
 @Composable
-private fun InfoCard(title: String, message: String) {
+internal fun InfoCard(title: String, message: String) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
         Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
