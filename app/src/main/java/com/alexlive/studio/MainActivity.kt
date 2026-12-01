@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,26 +18,47 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Monitor
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,10 +70,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Background = Color(0xFF090B10)
+private val AppBackground = Color(0xFF090B10)
 private val Panel = Color(0xFF151923)
+private val PanelAlt = Color(0xFF1D2330)
 private val Accent = Color(0xFFE53945)
-private val Muted = Color(0xFF9AA4B5)
+private val TextMuted = Color(0xFF9AA4B5)
+private val Green = Color(0xFF39C98A)
+
+private data class PageItem(val id: String, val title: String, val icon: ImageVector)
+
+private val pages = listOf(
+    PageItem("home", "Dashboard", Icons.Default.Home),
+    PageItem("studio", "Studio", Icons.Default.Videocam),
+    PageItem("scenes", "Scenes", Icons.Default.Layers),
+    PageItem("audio", "Audio", Icons.Default.Mic),
+    PageItem("chat", "Live Chat", Icons.Default.Chat),
+    PageItem("overlays", "Overlays", Icons.Default.Tune),
+    PageItem("recordings", "Recordings", Icons.Default.VideoLibrary),
+    PageItem("destinations", "Destinations", Icons.Default.PlayArrow),
+    PageItem("settings", "Settings", Icons.Default.Settings)
+)
 
 class MainActivity : ComponentActivity() {
     private val capturePermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -63,15 +101,15 @@ class MainActivity : ComponentActivity() {
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
             else startService(serviceIntent)
-            setCaptureState(true)
+            setCaptureState(true, "Android screen sharing permission granted. Capture service starting.")
         } else {
-            setCaptureState(false, "Screen capture permission was not granted.")
+            setCaptureState(false, "Screen sharing permission was not granted.")
         }
     }
 
     private var captureStateListener: ((Boolean, String) -> Unit)? = null
 
-    private fun setCaptureState(active: Boolean, message: String = if (active) "Screen capture session active" else "Screen capture stopped") {
+    private fun setCaptureState(active: Boolean, message: String) {
         captureStateListener?.invoke(active, message)
     }
 
@@ -81,22 +119,24 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopScreenCapture() {
-        startService(Intent(this, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
-        setCaptureState(false)
+        startService(Intent(this, ScreenCaptureService::class.java).apply {
+            action = ScreenCaptureService.ACTION_STOP
+        })
+        setCaptureState(false, "Screen capture stopped.")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             var isCapturing by remember { mutableStateOf(false) }
-            var captureMessage by remember { mutableStateOf("Screen capture is ready") }
+            var captureMessage by remember { mutableStateOf("Ready to share your screen.") }
             captureStateListener = { active, message ->
                 isCapturing = active
                 captureMessage = message
             }
             MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = Background) {
-                    AlexDashboard(
+                Surface(modifier = Modifier.fillMaxSize(), color = AppBackground) {
+                    AlexLiveApp(
                         isCapturing = isCapturing,
                         captureMessage = captureMessage,
                         onStartCapture = ::requestScreenCapture,
@@ -114,99 +154,330 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AlexDashboard(
+private fun AlexLiveApp(
     isCapturing: Boolean,
     captureMessage: String,
     onStartCapture: () -> Unit,
     onStopCapture: () -> Unit
 ) {
-    var selectedTab by remember { mutableStateOf("Studio") }
-    val streamStatus = if (isCapturing) "Screen capture active — streaming is not connected yet." else "Ready to set up"
+    var selectedPage by remember { mutableStateOf("home") }
+    val wideLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
 
-    Column(
-        modifier = Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text("ALEX", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black)
-                Text("LIVE STUDIO", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-            }
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(50)) {
-                Text(if (isCapturing) "●  CAPTURING" else "●  OFFLINE", color = if (isCapturing) Accent else Muted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Your studio. Your stream.", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            Text("Everything you need to go live, in one place.", color = Muted, fontSize = 14.sp)
-        }
-
-        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Videocam, contentDescription = null, tint = Accent)
-                    Text("  STREAM CONTROL", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    Scaffold(
+        containerColor = AppBackground,
+        bottomBar = {
+            if (!wideLayout) {
+                NavigationBar(containerColor = Panel) {
+                    val mobileItems = listOf("home", "studio", "scenes", "audio", "more")
+                    mobileItems.forEach { id ->
+                        val item = pages.firstOrNull { it.id == id }
+                        val isSelected = if (id == "more") selectedPage in listOf("chat", "overlays", "recordings", "destinations", "settings") else selectedPage == id
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = { selectedPage = if (id == "more") "more" else id },
+                            icon = { Icon(if (item == null) Icons.Default.MoreHoriz else item.icon, contentDescription = null) },
+                            label = { Text(item?.title ?: "More", fontSize = 10.sp) }
+                        )
+                    }
                 }
-                Text(streamStatus, color = Muted, fontSize = 13.sp)
+            }
+        }
+    ) { innerPadding ->
+        Row(Modifier.fillMaxSize().padding(innerPadding)) {
+            if (wideLayout) {
+                NavigationRail(containerColor = Panel) {
+                    pages.forEach { item ->
+                        NavigationRailItem(
+                            selected = selectedPage == item.id,
+                            onClick = { selectedPage = item.id },
+                            icon = { Icon(item.icon, contentDescription = null) },
+                            label = { Text(item.title, fontSize = 10.sp) },
+                            alwaysShowLabel = true
+                        )
+                    }
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxSize()) {
+                when (selectedPage) {
+                    "home" -> DashboardPage(isCapturing, captureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
+                    "studio" -> StudioPage(isCapturing, captureMessage, onStartCapture, onStopCapture)
+                    "scenes" -> ScenesPage()
+                    "audio" -> AudioPage()
+                    "chat" -> ChatPage()
+                    "overlays" -> OverlaysPage()
+                    "recordings" -> RecordingsPage()
+                    "destinations" -> DestinationsPage()
+                    "settings" -> SettingsPage()
+                    else -> MorePage(onNavigate = { selectedPage = it })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageFrame(title: String, subtitle: String, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().background(AppBackground).verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+            Text(subtitle, color = TextMuted, fontSize = 13.sp)
+        }
+        content()
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun DashboardPage(
+    isCapturing: Boolean,
+    captureMessage: String,
+    onStartCapture: () -> Unit,
+    onStopCapture: () -> Unit,
+    onNavigate: (String) -> Unit
+) {
+    PageFrame("ALEX LIVE STUDIO", "Your complete streaming workspace.") {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(9.dp).background(if (isCapturing) Green else TextMuted, CircleShape))
+                    Text(if (isCapturing) "SCREEN CAPTURE ACTIVE" else "STUDIO OFFLINE", color = if (isCapturing) Green else TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Text("Ready when you are.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(captureMessage, color = TextMuted, fontSize = 13.sp)
                 Button(
                     onClick = if (isCapturing) onStopCapture else onStartCapture,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Accent),
                     shape = RoundedCornerShape(13.dp)
-                ) { Text(if (isCapturing) "STOP SCREEN CAPTURE" else "START SCREEN CAPTURE", fontWeight = FontWeight.Bold) }
-            }
-        }
-
-        Text("STUDIO TOOLS", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ToolRow(Icons.Default.Monitor, "Screen capture", if (isCapturing) captureMessage else "Tap to share your Android screen", onClick = if (isCapturing) onStopCapture else onStartCapture)
-            ToolRow(Icons.Default.CameraAlt, "Camera", "Camera source — coming next")
-            ToolRow(Icons.Default.Mic, "Audio mixer", "Microphone and audio controls — coming next")
-            ToolRow(Icons.Default.Chat, "Live chat", "Read your audience messages — coming later")
-            ToolRow(Icons.Default.Settings, "Settings", "Stream quality and preferences")
-        }
-
-        Text("DESTINATIONS", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DestinationCard("YouTube", "Coming in a later phase", Modifier.weight(1f))
-            DestinationCard("Custom RTMP", "Coming in a later phase", Modifier.weight(1f))
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("Studio", "Scenes", "Chat", "Settings").forEach { tab ->
-                Button(onClick = { selectedTab = tab }, colors = ButtonDefaults.buttonColors(containerColor = if (selectedTab == tab) Accent else Panel)) {
-                    Text(tab, fontSize = 11.sp)
+                ) {
+                    Icon(if (isCapturing) Icons.Default.CheckCircle else Icons.Default.Monitor, contentDescription = null)
+                    Text(if (isCapturing) "  STOP SCREEN CAPTURE" else "  START SCREEN CAPTURE", fontWeight = FontWeight.Bold)
                 }
+                Text("Screen capture works on this device. Live streaming and recording engines are still under development.", color = TextMuted, fontSize = 11.sp)
             }
+        }
+        Text("WORKSPACE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        val shortcuts = listOf(
+            Triple("Studio", "Preview and screen sharing", "studio"),
+            Triple("Scenes", "Arrange your stream layout", "scenes"),
+            Triple("Audio", "Microphone and mixer controls", "audio"),
+            Triple("Overlays", "Titles, alerts and graphics", "overlays"),
+            Triple("Destinations", "YouTube and custom RTMP setup", "destinations"),
+            Triple("Settings", "App preferences", "settings")
+        )
+        shortcuts.forEach { (title, description, route) ->
+            ClickableRow(title, description, Icons.Default.Tune) { onNavigate(route) }
         }
     }
 }
 
 @Composable
-private fun ToolRow(icon: ImageVector, title: String, subtitle: String, onClick: (() -> Unit)? = null) {
-    Card(
-        modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Row(modifier = Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun StudioPage(isCapturing: Boolean, captureMessage: String, onStartCapture: () -> Unit, onStopCapture: () -> Unit) {
+    PageFrame("Studio", "Your live production workspace.") {
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF050609)), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().height(230.dp).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(Icons.Default.Monitor, contentDescription = null, tint = Accent, modifier = Modifier.size(42.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(if (isCapturing) "SCREEN SHARING ENABLED" else "PREVIEW AREA", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(if (isCapturing) "Android is sharing your display." else "Start screen capture to begin.", color = TextMuted, fontSize = 12.sp)
+            }
+        }
+        Button(onClick = if (isCapturing) onStopCapture else onStartCapture, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
+            Text(if (isCapturing) "Stop screen capture" else "Start screen capture")
+        }
+        InfoCard("Capture status", captureMessage)
+        InfoCard("Production status", "Preview shell is ready. Camera compositing and the streaming encoder will be added in later phases.")
+    }
+}
+
+@Composable
+private fun ScenesPage() {
+    var selectedScene by remember { mutableStateOf("Starting Soon") }
+    val scenes = remember { mutableStateListOf("Starting Soon", "Main Gameplay", "BRB", "Ending") }
+    val sources = remember { mutableStateListOf("Screen capture") }
+    PageFrame("Scenes", "Create and organize layouts for different moments.") {
+        Text("YOUR SCENES", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        scenes.forEach { scene ->
+            Row(Modifier.fillMaxWidth().background(if (selectedScene == scene) PanelAlt else Panel, RoundedCornerShape(14.dp)).clickable { selectedScene = scene }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Layers, contentDescription = null, tint = if (selectedScene == scene) Accent else TextMuted)
+                Text(scene, color = Color.White, modifier = Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.SemiBold)
+                if (selectedScene == scene) Text("ACTIVE", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Button(onClick = { val next = "Scene ${scenes.size + 1}"; scenes.add(next); selectedScene = next }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
+            Icon(Icons.Default.Add, contentDescription = null); Text("  Add scene")
+        }
+        InfoCard("Selected scene", selectedScene)
+        Text("SOURCES", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        sources.forEach { source ->
+            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Monitor, contentDescription = null, tint = Accent)
+                Text(source, color = Color.White, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                TextButton(onClick = { sources.remove(source) }) { Text("Remove", color = Accent) }
+            }
+        }
+        Button(onClick = { if ("Camera source (setup pending)" !in sources) sources.add("Camera source (setup pending)") }, colors = ButtonDefaults.buttonColors(containerColor = PanelAlt)) {
+            Icon(Icons.Default.Add, contentDescription = null); Text("  Add camera source")
+        }
+        Text("Scene selection and source lists work locally. Camera rendering and drag-and-drop composition are planned for the Studio phase.", color = TextMuted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun AudioPage() {
+    var micEnabled by remember { mutableStateOf(true) }
+    var systemAudioEnabled by remember { mutableStateOf(true) }
+    var micLevel by remember { mutableStateOf(0.75f) }
+    var systemLevel by remember { mutableStateOf(0.65f) }
+    PageFrame("Audio mixer", "Mixer layout and controls foundation.") {
+        ToggleCard("Microphone", "Input control UI", micEnabled) { micEnabled = it }
+        SliderCard("Microphone level", micLevel) { micLevel = it }
+        ToggleCard("System audio", "Device audio source control UI", systemAudioEnabled) { systemAudioEnabled = it }
+        SliderCard("System audio level", systemLevel) { systemLevel = it }
+        InfoCard("Audio engine", "These are interface controls only. Real audio routing, monitoring and mixing will be implemented in Phase 3.")
+    }
+}
+
+@Composable
+private fun ChatPage() {
+    var connected by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    PageFrame("Live Chat", "Audience chat workspace.") {
+        ToggleCard("Chat connection", if (connected) "Demo connection state" else "Not connected to a platform", connected) { connected = it }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (connected) "Chat panel ready" else "No messages yet", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("YouTube chat API integration will be added with platform authentication.", color = TextMuted, fontSize = 12.sp)
+            }
+        }
+        OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Test message") }, placeholder = { Text("Preview your chat layout") })
+        Button(onClick = { message = "" }, enabled = message.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Clear test message") }
+    }
+}
+
+@Composable
+private fun OverlaysPage() {
+    var showTitle by remember { mutableStateOf(true) }
+    var showAlerts by remember { mutableStateOf(true) }
+    var showChat by remember { mutableStateOf(false) }
+    PageFrame("Overlays", "Choose which visual elements belong in your scene.") {
+        ToggleCard("Stream title", "Title overlay visibility", showTitle) { showTitle = it }
+        ToggleCard("Alerts", "New follower and event alert layer", showAlerts) { showAlerts = it }
+        ToggleCard("Chat overlay", "On-screen chat layer", showChat) { showChat = it }
+        InfoCard("Overlay preview", listOfNotNull(if (showTitle) "Title" else null, if (showAlerts) "Alerts" else null, if (showChat) "Chat" else null).joinToString(" • ").ifBlank { "No overlays selected" })
+        InfoCard("Overlay renderer", "These switches configure the Phase 1 interface state. Browser sources, animated alerts and live rendering will follow later.")
+    }
+}
+
+@Composable
+private fun RecordingsPage() {
+    PageFrame("Recordings", "Manage local recording sessions.") {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = Accent, modifier = Modifier.size(34.dp))
+                Text("No recordings yet", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("The recording engine, file browser and playback controls are scheduled for a later phase.", color = TextMuted, fontSize = 13.sp)
+            }
+        }
+        InfoCard("Storage", "Storage permission and recording output location will be configured when the recording engine is added.")
+    }
+}
+
+@Composable
+private fun DestinationsPage() {
+    var destination by remember { mutableStateOf("YouTube") }
+    var streamKey by remember { mutableStateOf("") }
+    var serverUrl by remember { mutableStateOf("") }
+    PageFrame("Destinations", "Configure where your stream will be sent.") {
+        listOf("YouTube", "Custom RTMP").forEach { option ->
+            Row(Modifier.fillMaxWidth().background(if (destination == option) PanelAlt else Panel, RoundedCornerShape(13.dp)).clickable { destination = option }.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(option, color = Color.White, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                if (destination == option) Text("SELECTED", color = Green, fontSize = 10.sp)
+            }
+        }
+        if (destination == "Custom RTMP") {
+            OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Server URL") }, placeholder = { Text("rtmp://…") })
+        } else {
+            InfoCard("YouTube", "YouTube account linking and live-control integration will be added in the streaming phase.")
+        }
+        OutlinedTextField(value = streamKey, onValueChange = { streamKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Stream key") }, placeholder = { Text("Add this later when encoder is ready") })
+        Text("For safety, stream keys are not saved or transmitted in this Phase 1 build. Never share your stream key with anyone.", color = TextMuted, fontSize = 11.sp)
+        InfoCard("Selected destination", destination)
+    }
+}
+
+@Composable
+private fun SettingsPage() {
+    var notifications by remember { mutableStateOf(true) }
+    var keepScreenOn by remember { mutableStateOf(true) }
+    var quality by remember { mutableStateOf(0.6f) }
+    PageFrame("Settings", "App preferences and defaults.") {
+        ToggleCard("Notifications", "Show app status notifications when supported", notifications) { notifications = it }
+        ToggleCard("Keep screen awake", "Preference for future studio sessions", keepScreenOn) { keepScreenOn = it }
+        SliderCard("Default quality preference", quality) { quality = it }
+        InfoCard("App version", "ALEX LIVE STUDIO 1.0.0 • Phase 1 foundation")
+        InfoCard("About", "Built for Android phones and tablets. The interface adapts to wider tablet layouts.")
+    }
+}
+
+@Composable
+private fun MorePage(onNavigate: (String) -> Unit) {
+    PageFrame("More tools", "Additional studio pages.") {
+        pages.filter { it.id in listOf("chat", "overlays", "recordings", "destinations", "settings") }.forEach { item ->
+            ClickableRow(item.title, "Open ${item.title.lowercase()}", item.icon) { onNavigate(item.id) }
+        }
+    }
+}
+
+@Composable
+private fun ClickableRow(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
+        Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = Accent)
-            Column(modifier = Modifier.padding(start = 13.dp)) {
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, color = Muted, fontSize = 12.sp)
+                Text(subtitle, color = TextMuted, fontSize = 11.sp)
             }
+            Text("›", color = Accent, fontSize = 24.sp)
         }
     }
 }
 
 @Composable
-private fun DestinationCard(title: String, subtitle: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = Muted, fontSize = 11.sp)
+private fun InfoCard(title: String, message: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(message, color = TextMuted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun ToggleCard(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
+        Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = TextMuted, fontSize = 11.sp)
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
+    }
+}
+
+@Composable
+private fun SliderCard(title: String, value: Float, onValueChange: (Float) -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(15.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Color.White, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Text("${(value * 100).toInt()}%", color = Accent, fontWeight = FontWeight.Bold)
+            }
+            Slider(value = value, onValueChange = onValueChange)
         }
     }
 }
