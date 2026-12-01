@@ -627,24 +627,41 @@ private fun OverlaysPage() {
 
 @Composable
 private fun RecordingsPage() {
-    PageFrame("Recordings", "Manage local recording sessions.") {
+    val context = LocalContext.current
+    val engine by StreamEngineBridge.status.collectAsState()
+    PageFrame("Recordings", "Local MP4 recording controls.") {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = Accent, modifier = Modifier.size(34.dp))
-                Text("No recordings yet", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("The recording engine, file browser and playback controls are scheduled for a later phase.", color = TextMuted, fontSize = 13.sp)
+                Text(if (engine.recording) "RECORDING" else "Recorder ready", color = if (engine.recording) Green else Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(engine.message, color = TextMuted, fontSize = 12.sp)
+                Button(
+                    onClick = { if (engine.recording) StreamEngineBridge.stopRecording(context) else StreamEngineBridge.startRecording(context) },
+                    enabled = engine.captureActive,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                ) { Text(if (engine.recording) "Stop recording" else "Start MP4 recording") }
             }
         }
-        InfoCard("Storage", "Storage permission and recording output location will be configured when the recording engine is added.")
+        InfoCard("Save location", "Recordings are saved in the app-specific Movies/ALEX-LIVE-STUDIO folder on this device. Start screen capture before recording.")
     }
 }
 
 @Composable
 private fun DestinationsPage() {
+    val context = LocalContext.current
+    val engine by StreamEngineBridge.status.collectAsState()
     var destination by remember { mutableStateOf("YouTube") }
     var streamKey by remember { mutableStateOf("") }
     var serverUrl by remember { mutableStateOf("") }
-    PageFrame("Destinations", "Configure where your stream will be sent.") {
+    var showKey by remember { mutableStateOf(false) }
+    val endpoint = if (destination == "YouTube") {
+        "rtmps://a.rtmps.youtube.com/live2/${streamKey.trim()}"
+    } else {
+        "${serverUrl.trim().trimEnd('/')}/${streamKey.trim()}"
+    }
+    val validEndpoint = streamKey.isNotBlank() && (destination == "YouTube" || serverUrl.startsWith("rtmp://", true) || serverUrl.startsWith("rtmps://", true))
+    PageFrame("Destinations", "RTMP / RTMPS publishing output.") {
         listOf("YouTube", "Custom RTMP").forEach { option ->
             Row(Modifier.fillMaxWidth().background(if (destination == option) PanelAlt else Panel, RoundedCornerShape(13.dp)).clickable { destination = option }.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(option, color = Color.White, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
@@ -652,13 +669,35 @@ private fun DestinationsPage() {
             }
         }
         if (destination == "Custom RTMP") {
-            OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Server URL") }, placeholder = { Text("rtmp://…") })
+            OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("RTMP server URL") }, placeholder = { Text("rtmps://server/app") }, singleLine = true)
         } else {
-            InfoCard("YouTube", "YouTube account linking and live-control integration will be added in the streaming phase.")
+            InfoCard("YouTube Live", "Paste the stream key from your YouTube Live control room. Account linking and chat integration are not included.")
         }
-        OutlinedTextField(value = streamKey, onValueChange = { streamKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Stream key") }, placeholder = { Text("Add this later when encoder is ready") })
-        Text("For safety, stream keys are not saved or transmitted in this Phase 1 build. Never share your stream key with anyone.", color = TextMuted, fontSize = 11.sp)
-        InfoCard("Selected destination", destination)
+        OutlinedTextField(
+            value = streamKey,
+            onValueChange = { streamKey = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Stream key") },
+            placeholder = { Text("Paste your private stream key") },
+            singleLine = true,
+            visualTransformation = if (showKey) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "Hide" else "Show") } }
+        )
+        Text("Your stream key is kept only in this screen's memory and is not saved by the app. Never share it or post screenshots showing it.", color = TextMuted, fontSize = 11.sp)
+        Text(engine.message, color = if (engine.streaming) Green else TextMuted, fontSize = 12.sp)
+        Button(
+            onClick = { StreamEngineBridge.startStream(context, endpoint) },
+            enabled = validEndpoint && engine.captureActive && !engine.streaming,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent)
+        ) { Text("GO LIVE") }
+        OutlinedButton(
+            onClick = { StreamEngineBridge.stopStream(context) },
+            enabled = engine.streaming,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("End stream") }
+        if (!engine.captureActive) InfoCard("Before going live", "Start screen capture in Studio first. Android will ask for screen-sharing permission.")
+        InfoCard("Privacy", "The stream key is passed to the local encoder service only when you press Go Live. No account login or cloud storage is used.")
     }
 }
 
