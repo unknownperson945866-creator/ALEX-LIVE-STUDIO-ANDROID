@@ -16,6 +16,7 @@ import android.os.IBinder
 import android.view.TextureView
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.library.base.recording.RecordController
@@ -42,6 +43,14 @@ object StreamEngineBridge {
     @Volatile internal var service: ScreenCaptureService? = null
 
     internal fun update(status: StreamEngineStatus) { mutableStatus.value = status }
+
+    fun setMicrophoneVolume(value: Float) {
+        (stream?.audioSource as? MixAudioSource)?.microphoneVolume = value.coerceIn(0f, 2f)
+    }
+
+    fun setSystemVolume(value: Float) {
+        (stream?.audioSource as? MixAudioSource)?.internalVolume = value.coerceIn(0f, 2f)
+    }
 
     fun attachPreview(textureView: TextureView) {
         val engine = stream ?: return
@@ -153,10 +162,17 @@ class ScreenCaptureService : Service(), ConnectChecker {
             projection = manager.getMediaProjection(resultCode, resultData)
             val activeProjection = projection ?: error("Android did not create a MediaProjection session")
             genericStream?.changeVideoSource(ScreenSource(applicationContext, activeProjection))
+            val audioMessage = try {
+                genericStream?.changeAudioSource(MixAudioSource(activeProjection))
+                "Screen, microphone and supported device audio sources connected."
+            } catch (audioError: Exception) {
+                genericStream?.changeAudioSource(MicrophoneSource())
+                "Screen and microphone connected. System audio unavailable: ${audioError.message}"
+            }
             StreamEngineBridge.update(StreamEngineStatus(
                 ready = true,
                 captureActive = true,
-                message = "Screen source connected. Preview is ready; streaming starts only when you press Go Live."
+                message = "$audioMessage Preview is ready; streaming starts only when you press Go Live."
             ))
         } catch (error: Exception) {
             StreamEngineBridge.update(StreamEngineStatus(ready = prepared, message = "Could not start screen source: ${error.message}"))
