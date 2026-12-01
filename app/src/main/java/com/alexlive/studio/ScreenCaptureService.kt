@@ -7,21 +7,43 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
-import android.os.IBinder
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+object CaptureFrameStore {
+    private val mutableFrame = MutableStateFlow<Bitmap?>(null)
+    val frame = mutableFrame.asStateFlow()
+    @Volatile var lastFrameAt: Long = 0L
+        private set
+
+    fun publish(bitmap: Bitmap) {
+        mutableFrame.value = bitmap
+        lastFrameAt = SystemClock.elapsedRealtime()
+    }
+
+    fun clear() {
+        mutableFrame.value = null
+        lastFrameAt = 0L
+    }
+}
 
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
-    private var isStopping = false
+    private var lastPreviewFrameAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -61,17 +83,38 @@ class ScreenCaptureService : Service() {
         val width = metrics.widthPixels.coerceAtLeast(1)
         val height = metrics.heightPixels.coerceAtLeast(1)
         val density = metrics.densityDpi
-
-        val reader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 2)
+        val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
         imageReader = reader
         reader.setOnImageAvailableListener({ source ->
-            source.acquireLatestImage()?.close()
+            val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+            try {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastPreviewFrameAt >= 100L) {
+                    val plane = image.planes[0]
+                    val pixelStride = plane.pixelStride
+                    val rowStride = plane.rowStride
+                    val rowPadding = rowStride - pixelStride * width
+                    val paddedWidth = width + rowPadding / pixelStride
+                    val bitmap = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888)
+                    bitmap.copyPixelsFromBuffer(plane.buffer)
+                    val preview = if (paddedWidth == width) bitmap else Bitmap.createBitmap(bitmap, 0, 0, width, height)
+                    CaptureFrameStore.publish(preview)
+                    if (preview !== bitmap) bitmap.recycle()
+                    lastPreviewFrameAt = now
+                }
+            } catch (_: Exception) {
+                // A dropped preview frame must never stop the projection session.
+            } finally {
+                image.close()
+            }
         }, Handler(Looper.getMainLooper()))
+
         projection?.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
                 stopCapture()
             }
-        }, null)
+        }, Handler(Looper.getMainLooper()))
+
         virtualDisplay = projection?.createVirtualDisplay(
             "AlexLiveStudioCapture",
             width,
@@ -93,7 +136,7 @@ class ScreenCaptureService : Service() {
         }
         return builder
             .setContentTitle("ALEX LIVE STUDIO")
-            .setContentText("Screen capture session is active")
+            .setContentText("Screen preview capture is active")
             .setSmallIcon(android.R.drawable.presence_video_online)
             .setOngoing(true)
             .build()
@@ -109,17 +152,22 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         virtualDisplay?.release()
         virtualDisplay = null
+        imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
         imageReader = null
         projection?.stop()
         projection = null
+        CaptureFrameStore.clear()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
         virtualDisplay?.release()
+        virtualDisplay = null
         imageReader?.close()
+        imageReader = null
+        CaptureFrameStore.clear()
         projection = null
         super.onDestroy()
     }
