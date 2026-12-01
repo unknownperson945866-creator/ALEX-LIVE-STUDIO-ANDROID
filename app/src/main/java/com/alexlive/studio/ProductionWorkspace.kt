@@ -127,8 +127,8 @@ internal fun VisualSceneEditorPage() {
     var layers by remember(context) {
         mutableStateOf(loadSavedLayers(context))
     }
-    var selectedId by remember { mutableStateOf(1) }
-    var nextId by remember { mutableStateOf(4) }
+    var selectedId by remember { mutableStateOf(layers.firstOrNull()?.id ?: -1) }
+    var nextId by remember { mutableStateOf((layers.maxOfOrNull { it.id } ?: 0) + 1) }
     var sceneName by remember { mutableStateOf(loadSavedSceneName(context)) }
     val selected = layers.firstOrNull { it.id == selectedId }
 
