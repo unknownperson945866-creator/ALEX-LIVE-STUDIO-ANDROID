@@ -444,6 +444,7 @@ private fun ScenesPage() {
 @Composable
 private fun AudioMixerPage() {
     val context = LocalContext.current
+    val engine by StreamEngineBridge.status.collectAsState()
     var micTesting by remember { mutableStateOf(false) }
     var micLevel by remember { mutableStateOf(0f) }
     var micError by remember { mutableStateOf("") }
@@ -465,6 +466,10 @@ private fun AudioMixerPage() {
         } else {
             micError = "Microphone permission was denied. Allow it in Android app permissions to test the mic."
         }
+    }
+
+    LaunchedEffect(engine.captureActive) {
+        if (engine.captureActive) micTesting = false
     }
 
     LaunchedEffect(micTesting) {
@@ -556,8 +561,8 @@ private fun AudioMixerPage() {
             }
         }
         InfoCard("Microphone", "The real microphone input test is available above. Playback monitoring is intentionally off to prevent speaker feedback.")
-        InfoCard("System audio", "Android device-audio capture depends on MediaProjection playback-capture support and app permissions. The system audio mixer is not connected yet.")
-        InfoCard("Mixer status", "The microphone meter is live, but audio faders are not yet connected to a stream encoder.")
+        InfoCard("System audio", "During screen capture, Android playback capture is mixed with the microphone when the source app permits it. Some apps block playback capture.")
+        InfoCard("Mixer status", if (engine.captureActive) "Mixer controls are connected to the active encoder audio source." else "Start screen capture to activate the microphone and supported system-audio mixer.")
 
         Text("AUDIO MODE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         listOf("Software mode", "External mixer", "Loopback mode").forEach { mode ->
@@ -574,21 +579,21 @@ private fun AudioMixerPage() {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("Microphone", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Live level test above • fader is a setup control only", color = TextMuted, fontSize = 10.sp) }
-                    Switch(checked = !micMuted, onCheckedChange = { micMuted = !it })
+                    Switch(checked = !micMuted, onCheckedChange = { enabled -> micMuted = !enabled; StreamEngineBridge.setMicrophoneVolume(if (enabled) micFader else 0f) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mic level", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("${(micFader * 100).toInt()}%", color = Accent, fontSize = 10.sp) }
-                Slider(value = micFader, onValueChange = { micFader = it })
+                Slider(value = micFader, onValueChange = { micFader = it; StreamEngineBridge.setMicrophoneVolume(if (micMuted) 0f else it) })
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("System / game audio", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Not connected • Android playback capture required", color = TextMuted, fontSize = 10.sp) }
-                    Switch(checked = !systemMuted, onCheckedChange = { systemMuted = !it })
+                    Switch(checked = !systemMuted, onCheckedChange = { enabled -> systemMuted = !enabled; StreamEngineBridge.setSystemVolume(if (enabled) systemFader else 0f) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("System level", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("${(systemFader * 100).toInt()}%", color = Accent, fontSize = 10.sp) }
-                Slider(value = systemFader, onValueChange = { systemFader = it })
-                Text("Changing this fader currently changes the interface value only; it does not capture or alter device audio.", color = TextMuted, fontSize = 10.sp)
+                Slider(value = systemFader, onValueChange = { systemFader = it; StreamEngineBridge.setSystemVolume(if (systemMuted) 0f else it) })
+                Text("Playback capture is limited to supported apps and Android capture policy.", color = TextMuted, fontSize = 10.sp)
             }
         }
         InfoCard("Discord / voice chat", "Android normally grants microphone access to one app at a time. A separate Discord app and this studio cannot be assumed to share the mic. External mixer routing or supported device-specific capture needs separate testing.")
