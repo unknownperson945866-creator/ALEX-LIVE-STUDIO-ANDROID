@@ -72,8 +72,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -243,17 +245,28 @@ private fun AlexLiveApp(
                 }
             }
             Box(Modifier.weight(1f).fillMaxSize()) {
-                when (selectedPage) {
-                    "home" -> DashboardPage(isCapturing, captureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
-                    "studio" -> ObsStudioWorkspacePage(isCapturing, captureMessage, onStartCapture, onStopCapture, onOpenScenes = { selectedPage = "scenes" }, onOpenDestinations = { selectedPage = "destinations" })
-                    "scenes" -> VisualSceneEditorPage()
-                    "audio" -> AudioMixerPage()
-                    "chat" -> ChatPage()
-                    "overlays" -> OverlaysPage()
-                    "recordings" -> RecordingsPage()
-                    "destinations" -> DestinationsPage()
-                    "settings" -> SettingsPage()
-                    else -> MorePage(onNavigate = { selectedPage = it })
+                // Keep Studio alive behind other pages so its TextureView and the
+                // MediaProjection virtual display are not torn down on navigation.
+                ObsStudioWorkspacePage(
+                    isCapturing, captureMessage, onStartCapture, onStopCapture,
+                    onOpenScenes = { selectedPage = "scenes" },
+                    onOpenDestinations = { selectedPage = "destinations" },
+                    modifier = Modifier.fillMaxSize()
+                        .alpha(if (selectedPage == "studio") 1f else 0f)
+                        .zIndex(if (selectedPage == "studio") 1f else -1f)
+                )
+                if (selectedPage != "studio") {
+                    when (selectedPage) {
+                        "home" -> DashboardPage(isCapturing, captureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
+                        "scenes" -> VisualSceneEditorPage()
+                        "audio" -> AudioMixerPage()
+                        "chat" -> ChatPage()
+                        "overlays" -> OverlaysPage()
+                        "recordings" -> RecordingsPage()
+                        "destinations" -> DestinationsPage()
+                        "settings" -> SettingsPage()
+                        else -> MorePage(onNavigate = { selectedPage = it })
+                    }
                 }
             }
         }
