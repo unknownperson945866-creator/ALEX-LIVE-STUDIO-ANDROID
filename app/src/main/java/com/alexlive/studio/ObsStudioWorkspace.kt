@@ -23,7 +23,8 @@ internal fun ObsStudioWorkspacePage(
     onStartCapture: () -> Unit,
     onStopCapture: () -> Unit,
     onOpenScenes: () -> Unit,
-    onOpenDestinations: () -> Unit
+    onOpenDestinations: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val engine by StreamEngineBridge.status.collectAsState()
@@ -37,9 +38,10 @@ internal fun ObsStudioWorkspacePage(
         if (preview != null && engine.captureActive) StreamEngineBridge.attachPreview(preview!!)
         if (!engine.captureActive) StreamEngineBridge.detachPreview()
     }
-    DisposableEffect(Unit) { onDispose { StreamEngineBridge.detachPreview() } }
+    // Keep this workspace composed while other pages are selected. Its TextureView
+    // owns the single preview surface for the active MediaProjection session.
 
-    Column(Modifier.fillMaxSize().background(AppBackground).padding(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(modifier.fillMaxSize().background(AppBackground).padding(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("ALEX LIVE STUDIO", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp)
             Spacer(Modifier.weight(1f))
