@@ -296,15 +296,28 @@ private fun DashboardPage(
     onStopCapture: () -> Unit,
     onNavigate: (String) -> Unit
 ) {
-    PageFrame("ALEX LIVE STUDIO", "Your complete streaming workspace.") {
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(9.dp).background(if (isCapturing) Green else TextMuted, CircleShape))
-                    Text(if (isCapturing) "SCREEN CAPTURE ACTIVE" else "STUDIO OFFLINE", color = if (isCapturing) Green else TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    PageFrame("ALEX LIVE STUDIO", "Production control center") {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("CAPTURE ENGINE", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Text(
+                            if (isCapturing) "Screen capture active" else "Ready to set up",
+                            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(
+                        Modifier.size(11.dp).background(if (isCapturing) Green else TextMuted, CircleShape)
+                    )
                 }
-                Text("Ready when you are.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(captureMessage, color = TextMuted, fontSize = 13.sp)
+                Text(captureMessage, color = TextMuted, fontSize = 12.sp)
                 Button(
                     onClick = if (isCapturing) onStopCapture else onStartCapture,
                     modifier = Modifier.fillMaxWidth(),
@@ -312,23 +325,50 @@ private fun DashboardPage(
                     shape = RoundedCornerShape(13.dp)
                 ) {
                     Icon(if (isCapturing) Icons.Default.CheckCircle else Icons.Default.Monitor, contentDescription = null)
-                    Text(if (isCapturing) "  STOP SCREEN CAPTURE" else "  START SCREEN CAPTURE", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (isCapturing) "  STOP SCREEN CAPTURE" else "  SET UP SCREEN CAPTURE",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-                Text("Screen capture works on this device. Live streaming and recording engines are still under development.", color = TextMuted, fontSize = 11.sp)
+                Text(
+                    "Capture status only. This does not mean a live stream is connected.",
+                    color = TextMuted, fontSize = 10.sp
+                )
             }
         }
-        Text("WORKSPACE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+
+        Text("QUICK ACCESS", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
         val shortcuts = listOf(
-            Triple("Studio", "Preview and screen sharing", "studio"),
-            Triple("Scenes", "Arrange your stream layout", "scenes"),
-            Triple("Audio", "Microphone and mixer controls", "audio"),
-            Triple("Overlays", "Titles, alerts and graphics", "overlays"),
-            Triple("Destinations", "YouTube and custom RTMP setup", "destinations"),
-            Triple("Settings", "App preferences", "settings")
+            Triple("Studio", "Open the production workspace", "studio"),
+            Triple("Scenes & Overlays", "Edit and arrange scene layers", "scenes"),
+            Triple("Audio Mixer", "Microphone and supported playback controls", "audio"),
+            Triple("Destinations", "Configure YouTube or custom RTMP", "destinations")
         )
         shortcuts.forEach { (title, description, route) ->
             ClickableRow(title, description, Icons.Default.Tune) { onNavigate(route) }
         }
+
+        Text("SYSTEM CHECK", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Android screen capture", color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                    Text(if (isCapturing) "ACTIVE" else "NOT STARTED", color = if (isCapturing) Green else TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Live platform connection", color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                    Text("NOT VERIFIED", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Camera / overlay output", color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                    Text("IN DEVELOPMENT", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        InfoCard(
+            "Dashboard verification",
+            "This page reports the capture state exposed by the app. Encoder, destination, camera and overlay output must be verified in their own pages and on-device tests."
+        )
     }
 }
 
