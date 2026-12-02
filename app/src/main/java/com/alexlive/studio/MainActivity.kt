@@ -99,13 +99,16 @@ private data class PageItem(val id: String, val title: String, val icon: ImageVe
 private val pages = listOf(
     PageItem("home", "Dashboard", Icons.Default.Home),
     PageItem("studio", "Studio", Icons.Default.Videocam),
-    PageItem("scenes", "Scenes", Icons.Default.Layers),
-    PageItem("audio", "Audio", Icons.Default.Mic),
+    PageItem("scenes", "Scenes & Overlays", Icons.Default.Layers),
+    PageItem("audio", "Audio Mixer", Icons.Default.Mic),
     PageItem("chat", "Live Chat", Icons.Default.Chat),
-    PageItem("overlays", "Overlays", Icons.Default.Tune),
     PageItem("recordings", "Recordings", Icons.Default.VideoLibrary),
     PageItem("destinations", "Destinations", Icons.Default.PlayArrow),
-    PageItem("settings", "Settings", Icons.Default.Settings)
+    PageItem("settings", "Stream Settings", Icons.Default.Settings),
+    PageItem("ai", "AI Tools", Icons.Default.Tune),
+    PageItem("avatars", "Avatars", Icons.Default.Videocam),
+    PageItem("admin", "Admin Console", Icons.Default.Settings),
+    PageItem("diagnostics", "Diagnostics", Icons.Default.CheckCircle)
 )
 
 class MainActivity : ComponentActivity() {
@@ -183,7 +186,7 @@ private fun AlexLiveApp(
     var selectedPage by remember { mutableStateOf("home") }
     val wideLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
     val mobileItems = listOf("home", "studio", "scenes", "audio", "more")
-    val morePages = listOf("chat", "overlays", "recordings", "destinations", "settings")
+    val morePages = listOf("chat", "recordings", "destinations", "settings", "ai", "avatars", "admin", "diagnostics", "overlays")
 
     Scaffold(
         containerColor = AppBackground,
@@ -300,6 +303,11 @@ private fun AlexLiveApp(
                                 "recordings" -> RecordingsPage()
                                 "destinations" -> DestinationsPage()
                                 "settings" -> SettingsPage()
+                                "ai" -> AiToolsPage()
+                                "avatars" -> AvatarsPage()
+                                "admin" -> AdminConsolePage()
+                                "diagnostics" -> DiagnosticsPage()
+                                "overlays" -> OverlaysPage()
                                 else -> MorePage(onNavigate = { selectedPage = it })
                             }
                         }
@@ -848,9 +856,97 @@ private fun SettingsPage() {
 }
 
 @Composable
+private fun AiToolsPage() {
+    PageFrame("AI Tools", "Creative assistance workspace • visual design preview") {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("AI", color = Accent, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Text("ASSISTANT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    Text("Studio helper workspace", color = TextMuted, fontSize = 10.sp)
+                }
+            }
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("CC", color = Accent, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Text("CAPTIONS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    Text("Caption design workspace", color = TextMuted, fontSize = 10.sp)
+                }
+            }
+        }
+        InfoCard("Smart titles", "A dedicated layout for stream title and description suggestions.")
+        InfoCard("Voice & cleanup", "A future workspace for supported voice enhancement and noise cleanup.")
+        InfoCard("Highlights", "A future workspace for reviewing and organizing stream highlights.")
+        InfoCard("Design status", "This is the first visual structure pass. AI processing and external services are not connected.")
+    }
+}
+
+@Composable
+private fun AvatarsPage() {
+    PageFrame("Avatars", "Avatar library and scene placement workspace") {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(92.dp).background(Color(0xFF30202A), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Videocam, contentDescription = null, tint = Accent, modifier = Modifier.size(42.dp))
+                }
+                Text("AVATAR PREVIEW", color = Color.White, fontWeight = FontWeight.Black)
+                Text("Your selected avatar will appear here", color = TextMuted, fontSize = 11.sp)
+            }
+        }
+        Text("AVATAR LIBRARY", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        InfoCard("My avatars", "A library area for imported and saved avatar assets.")
+        InfoCard("Placement", "Position, scale and visibility controls will be arranged here.")
+        InfoCard("Scene integration", "Avatar-to-scene rendering is not connected in this design pass.")
+    }
+}
+
+@Composable
+private fun AdminConsolePage() {
+    PageFrame("Admin Console", "App health and workspace administration") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(13.dp)) {
+                    Text("APP", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("2.0", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Text("Design workspace", color = TextMuted, fontSize = 9.sp)
+                }
+            }
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(13.dp)) {
+                    Text("ENGINE", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("STATUS", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text("Live status shown in Studio", color = TextMuted, fontSize = 9.sp)
+                }
+            }
+        }
+        InfoCard("Permissions", "A central place for reviewing camera, microphone and screen-capture permission states.")
+        InfoCard("Storage", "A future overview for recordings and local app storage.")
+        InfoCard("Configuration", "A future workspace for app preferences, backups and diagnostics.")
+    }
+}
+
+@Composable
+private fun DiagnosticsPage() {
+    val engine by StreamEngineBridge.status.collectAsState()
+    PageFrame("Diagnostics", "System overview and troubleshooting workspace") {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("MEDIA ENGINE", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text(if (engine.ready) "READY" else "STANDBY", color = if (engine.ready) Green else TextMuted, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Text(engine.message, color = TextMuted, fontSize = 11.sp)
+            }
+        }
+        InfoCard("Capture test", "A dedicated guided test area for screen-capture permission and preview checks.")
+        InfoCard("Audio test", "A dedicated guided test area for microphone and supported playback input checks.")
+        InfoCard("Network & encoder", "A future workspace for connection, bitrate, frame-rate and encoder diagnostics.")
+        InfoCard("Logs", "A future area for collecting app and service error details.")
+    }
+}
+
+@Composable
 private fun MorePage(onNavigate: (String) -> Unit) {
     PageFrame("More tools", "Additional studio pages.") {
-        pages.filter { it.id in listOf("chat", "overlays", "recordings", "destinations", "settings") }.forEach { item ->
+        pages.filter { it.id !in listOf("home", "studio", "scenes", "audio") }.forEach { item ->
             ClickableRow(item.title, "Open ${item.title.lowercase()}", item.icon) { onNavigate(item.id) }
         }
     }
