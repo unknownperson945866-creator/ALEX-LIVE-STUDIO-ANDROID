@@ -469,7 +469,11 @@ private fun AudioMixerPage() {
     }
 
     LaunchedEffect(engine.captureActive) {
-        if (engine.captureActive) micTesting = false
+        if (engine.captureActive) {
+            micTesting = false
+            StreamEngineBridge.setMicrophoneVolume(if (micMuted) 0f else micFader)
+            StreamEngineBridge.setSystemVolume(if (systemMuted) 0f else systemFader)
+        }
     }
 
     LaunchedEffect(micTesting) {
@@ -569,7 +573,7 @@ private fun AudioMixerPage() {
             Row(Modifier.fillMaxWidth().background(if (selectedAudioMode == mode) PanelAlt else Panel, RoundedCornerShape(12.dp)).clickable { selectedAudioMode = mode }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(mode, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text(when (mode) { "Software mode" -> "Uses the device microphone test path."; "External mixer" -> "For a separate physical audio interface or mixer."; else -> "System playback capture is device/app dependent and not connected yet." }, color = TextMuted, fontSize = 10.sp)
+                    Text(when (mode) { "Software mode" -> "Uses the built-in encoder mixer for microphone and supported Android playback audio."; "External mixer" -> "External audio-interface routing is not implemented yet."; else -> "A separate loopback routing mode is not implemented yet." }, color = TextMuted, fontSize = 10.sp)
                 }
                 if (selectedAudioMode == mode) Text("SELECTED", color = Green, fontSize = 9.sp)
             }
@@ -578,7 +582,7 @@ private fun AudioMixerPage() {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Microphone", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Live level test above • fader is a setup control only", color = TextMuted, fontSize = 10.sp) }
+                    Column(Modifier.weight(1f)) { Text("Microphone", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Live level test above • fader controls encoder input", color = TextMuted, fontSize = 10.sp) }
                     Switch(checked = !micMuted, onCheckedChange = { enabled -> micMuted = !enabled; StreamEngineBridge.setMicrophoneVolume(if (enabled) micFader else 0f) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mic level", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("${(micFader * 100).toInt()}%", color = Accent, fontSize = 10.sp) }
@@ -588,7 +592,7 @@ private fun AudioMixerPage() {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("System / game audio", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Not connected • Android playback capture required", color = TextMuted, fontSize = 10.sp) }
+                    Column(Modifier.weight(1f)) { Text("System / game audio", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Supported Android playback capture • app policy dependent", color = TextMuted, fontSize = 10.sp) }
                     Switch(checked = !systemMuted, onCheckedChange = { enabled -> systemMuted = !enabled; StreamEngineBridge.setSystemVolume(if (enabled) systemFader else 0f) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("System level", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("${(systemFader * 100).toInt()}%", color = Accent, fontSize = 10.sp) }
@@ -597,7 +601,7 @@ private fun AudioMixerPage() {
             }
         }
         InfoCard("Discord / voice chat", "Android normally grants microphone access to one app at a time. A separate Discord app and this studio cannot be assumed to share the mic. External mixer routing or supported device-specific capture needs separate testing.")
-        InfoCard("Privacy", "No microphone audio is recorded or uploaded by the level test. Stream routing is not active in this build.")
+        InfoCard("Privacy", "The microphone level test does not record or upload audio. Encoder audio mixing becomes active during screen capture; supported playback audio depends on Android and the source app's capture policy. Dedicated Discord routing is not implemented.")
     }
 }
 
