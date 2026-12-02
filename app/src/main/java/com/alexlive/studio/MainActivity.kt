@@ -72,8 +72,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -199,30 +201,72 @@ private fun AlexLiveApp(
     ) { innerPadding ->
         Row(Modifier.fillMaxSize().padding(innerPadding)) {
             if (wideLayout) {
-                NavigationRail(containerColor = Panel) {
-                    pages.forEach { item ->
-                        NavigationRailItem(
-                            selected = selectedPage == item.id,
-                            onClick = { selectedPage = item.id },
-                            icon = { Icon(item.icon, contentDescription = null) },
-                            label = { Text(item.title, fontSize = 10.sp) },
-                            alwaysShowLabel = true
-                        )
+                Column(
+                    Modifier.width(216.dp).fillMaxSize().background(Panel).padding(horizontal = 12.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            Modifier.size(36.dp).background(Accent, RoundedCornerShape(11.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Videocam, contentDescription = null, tint = Color.White)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("ALEX LIVE", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                            Text("STUDIO", color = TextMuted, fontSize = 10.sp, letterSpacing = 2.sp)
+                        }
                     }
+                    Text("WORKSPACE", Modifier.padding(start = 10.dp, top = 14.dp, bottom = 3.dp), color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    pages.forEach { item ->
+                        val selected = selectedPage == item.id
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .background(if (selected) Color(0xFF342027) else Color.Transparent, RoundedCornerShape(12.dp))
+                                .clickable { selectedPage = item.id }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(item.icon, contentDescription = null, tint = if (selected) Color.White else TextMuted, modifier = Modifier.size(19.dp))
+                            Text(item.title, color = if (selected) Color.White else TextMuted, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                            if (selected) {
+                                Spacer(Modifier.weight(1f))
+                                Box(Modifier.size(6.dp).background(Accent, CircleShape))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text("ANDROID STUDIO • 1.0.0", Modifier.padding(8.dp), color = TextMuted, fontSize = 9.sp)
                 }
             }
             Box(Modifier.weight(1f).fillMaxSize()) {
-                when (selectedPage) {
-                    "home" -> DashboardPage(isCapturing, captureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
-                    "studio" -> ObsStudioWorkspacePage(isCapturing, captureMessage, onStartCapture, onStopCapture, onOpenScenes = { selectedPage = "scenes" }, onOpenDestinations = { selectedPage = "destinations" })
-                    "scenes" -> VisualSceneEditorPage()
-                    "audio" -> AudioMixerPage()
-                    "chat" -> ChatPage()
-                    "overlays" -> OverlaysPage()
-                    "recordings" -> RecordingsPage()
-                    "destinations" -> DestinationsPage()
-                    "settings" -> SettingsPage()
-                    else -> MorePage(onNavigate = { selectedPage = it })
+                // Keep Studio alive behind other pages so its TextureView and the
+                // MediaProjection virtual display are not torn down on navigation.
+                ObsStudioWorkspacePage(
+                    isCapturing, captureMessage, onStartCapture, onStopCapture,
+                    onOpenScenes = { selectedPage = "scenes" },
+                    onOpenDestinations = { selectedPage = "destinations" },
+                    modifier = Modifier.fillMaxSize()
+                        .alpha(if (selectedPage == "studio") 1f else 0f)
+                        .zIndex(if (selectedPage == "studio") 1f else -1f)
+                )
+                if (selectedPage != "studio") {
+                    when (selectedPage) {
+                        "home" -> DashboardPage(isCapturing, captureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
+                        "scenes" -> VisualSceneEditorPage()
+                        "audio" -> AudioMixerPage()
+                        "chat" -> ChatPage()
+                        "overlays" -> OverlaysPage()
+                        "recordings" -> RecordingsPage()
+                        "destinations" -> DestinationsPage()
+                        "settings" -> SettingsPage()
+                        else -> MorePage(onNavigate = { selectedPage = it })
+                    }
                 }
             }
         }
@@ -469,7 +513,11 @@ private fun AudioMixerPage() {
     }
 
     LaunchedEffect(engine.captureActive) {
-        if (engine.captureActive) micTesting = false
+        if (engine.captureActive) {
+            micTesting = false
+            StreamEngineBridge.setMicrophoneVolume(if (micMuted) 0f else micFader)
+            StreamEngineBridge.setSystemVolume(if (systemMuted) 0f else systemFader)
+        }
     }
 
     LaunchedEffect(micTesting) {
@@ -569,7 +617,7 @@ private fun AudioMixerPage() {
             Row(Modifier.fillMaxWidth().background(if (selectedAudioMode == mode) PanelAlt else Panel, RoundedCornerShape(12.dp)).clickable { selectedAudioMode = mode }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(mode, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text(when (mode) { "Software mode" -> "Uses the device microphone test path."; "External mixer" -> "For a separate physical audio interface or mixer."; else -> "System playback capture is device/app dependent and not connected yet." }, color = TextMuted, fontSize = 10.sp)
+                    Text(when (mode) { "Software mode" -> "Uses the built-in encoder mixer for microphone and supported Android playback audio."; "External mixer" -> "External audio-interface routing is not implemented yet."; else -> "A separate loopback routing mode is not implemented yet." }, color = TextMuted, fontSize = 10.sp)
                 }
                 if (selectedAudioMode == mode) Text("SELECTED", color = Green, fontSize = 9.sp)
             }
@@ -578,7 +626,7 @@ private fun AudioMixerPage() {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Microphone", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Live level test above • fader is a setup control only", color = TextMuted, fontSize = 10.sp) }
+                    Column(Modifier.weight(1f)) { Text("Microphone", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Live level test above • fader controls encoder input", color = TextMuted, fontSize = 10.sp) }
                     Switch(checked = !micMuted, onCheckedChange = { enabled -> micMuted = !enabled; StreamEngineBridge.setMicrophoneVolume(if (enabled) micFader else 0f) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mic level", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("${(micFader * 100).toInt()}%", color = Accent, fontSize = 10.sp) }
@@ -588,7 +636,7 @@ private fun AudioMixerPage() {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("System / game audio", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Not connected • Android playback capture required", color = TextMuted, fontSize = 10.sp) }
+                    Column(Modifier.weight(1f)) { Text("System / game audio", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Supported Android playback capture • app policy dependent", color = TextMuted, fontSize = 10.sp) }
                     Switch(checked = !systemMuted, onCheckedChange = { enabled -> systemMuted = !enabled; StreamEngineBridge.setSystemVolume(if (enabled) systemFader else 0f) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("System level", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("${(systemFader * 100).toInt()}%", color = Accent, fontSize = 10.sp) }
@@ -597,7 +645,7 @@ private fun AudioMixerPage() {
             }
         }
         InfoCard("Discord / voice chat", "Android normally grants microphone access to one app at a time. A separate Discord app and this studio cannot be assumed to share the mic. External mixer routing or supported device-specific capture needs separate testing.")
-        InfoCard("Privacy", "No microphone audio is recorded or uploaded by the level test. Stream routing is not active in this build.")
+        InfoCard("Privacy", "The microphone level test does not record or upload audio. Encoder audio mixing becomes active during screen capture; supported playback audio depends on Android and the source app's capture policy. Dedicated Discord routing is not implemented.")
     }
 }
 
