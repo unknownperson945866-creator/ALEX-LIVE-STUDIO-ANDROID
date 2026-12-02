@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.flow.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +35,9 @@ internal fun CanvaExactStructureApp(
     onStartCapture: () -> Unit,
     onStopCapture: () -> Unit
 ) {
+    val context = LocalContext.current
+    val engineStatus by StreamEngineBridge.status.collectAsState()
+    val captureActive = engineStatus.captureActive || isCapturing
     var page by remember { mutableStateOf(1) }
     var streamTitle by remember { mutableStateOf("ALEX LIVE STUDIO") }
     var description by remember { mutableStateOf("") }
@@ -95,25 +100,27 @@ internal fun CanvaExactStructureApp(
                     }
                     PlacedPanel("LIVE STREAM SCREEN", 382f, 362f, 1623f, 783f, sx, sy, CPanel) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (isCapturing) "CAPTURE ACTIVE" else "LIVE PREVIEW", color = if (isCapturing) Color(0xFF58D69A) else CMuted, fontSize = 10.sp)
+                            Text(if (captureActive) "CAPTURE ACTIVE" else "LIVE PREVIEW", color = if (captureActive) Color(0xFF58D69A) else CMuted, fontSize = 10.sp)
                             Spacer(Modifier.weight(1f))
                             Text("16:9  •  30 FPS", color = CMuted, fontSize = 9.sp)
                         }
                         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF080C10)), contentAlignment = Alignment.Center) {
-                            Text(if (isCapturing) "SCREEN CAPTURE CONNECTED" else "LIVE STREAM SCREEN", color = CMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(if (captureActive) "SCREEN CAPTURE CONNECTED" else "LIVE STREAM SCREEN", color = CMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { if (isCapturing) onStopCapture() else onStartCapture() }, colors = ButtonDefaults.buttonColors(containerColor = CAccent)) {
-                                Text(if (isCapturing) "STOP" else "START")
+                            Button(onClick = { if (captureActive) onStopCapture() else onStartCapture() }, colors = ButtonDefaults.buttonColors(containerColor = CAccent)) {
+                                Text(if (captureActive) "STOP" else "START")
                             }
                             OutlinedTextField(endpoint, { endpoint = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("RTMP / RTMPS URL") })
                         }
-                        Text(captureMessage, color = CMuted, fontSize = 9.sp, maxLines = 2)
+                        Text(engineStatus.message.ifBlank { captureMessage }, color = CMuted, fontSize = 9.sp, maxLines = 2)
+                        Button(onClick = { if (engineStatus.streaming) StreamEngineBridge.stopStream(context) else StreamEngineBridge.startStream(context, endpoint) }, enabled = captureActive && (engineStatus.streaming || endpoint.startsWith("rtmp://", true) || endpoint.startsWith("rtmps://", true)), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = if (engineStatus.streaming) Color(0xFF8B1E2D) else CAccent)) { Text(if (engineStatus.streaming) "STOP LIVE" else "GO LIVE") }
+                        Text(if (engineStatus.streaming) "STREAM CONNECTED" else "NOT LIVE", color = if (engineStatus.streaming) Color(0xFF58D69A) else CMuted, fontSize = 9.sp)
                     }
                     PlacedPanel("STATUS", 629f, 970f, 400f, 300f, sx, sy, CPanel2) {
                         StatusEntry("Capture", if (isCapturing) "ACTIVE" else "IDLE", isCapturing)
-                        StatusEntry("Stream", "NOT LIVE", false)
-                        StatusEntry("Recording", "STOPPED", false)
+                        StatusEntry("Stream", if (engineStatus.streaming) "LIVE" else "NOT LIVE", engineStatus.streaming)
+                        StatusEntry("Recording", if (engineStatus.recording) "RECORDING" else "STOPPED", engineStatus.recording)
                         StatusEntry("Network", "—", false)
                     }
                     PlacedPanel("AUDIO", 1050f, 1170f, 400f, 300f, sx, sy, CPanel2) {
@@ -231,7 +238,7 @@ internal fun CanvaExactStructureApp(
                         Text("CHAT • STATUS • AUDIO • SCENES • CONNECTED DEVICES • STREAMING APPS", color = CMuted)
                         Button(onClick = { if (isCapturing) onStopCapture() else onStartCapture() }) { Text(if (isCapturing) "STOP CAPTURE" else "START CAPTURE") }
                         Text("LIVE STREAM SCREEN", color = CText)
-                        Text(captureMessage, color = CMuted)
+                        Text(engineStatus.message.ifBlank { captureMessage }, color = CMuted)
                     } else if (page == 2) {
                         Text("SCENES MENU • SCENE LAYERS • SELECTED SCENE EDITOR", color = CText)
                         Text("Layers: ${layers.joinToString()}", color = CMuted)
