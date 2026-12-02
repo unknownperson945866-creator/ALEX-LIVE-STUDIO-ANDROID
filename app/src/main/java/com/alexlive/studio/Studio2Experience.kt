@@ -300,7 +300,7 @@ private fun SimplePage2(title: String, description: String) {
 private fun Panel2(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(modifier = modifier, shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = S2Panel),
         border = androidx.compose.foundation.BorderStroke(1.dp, S2Line)) {
-        Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp), content = content) {
+        Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(title, color = S2Text, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = .8.sp)
             HorizontalDivider(color = S2Line)
             content()
