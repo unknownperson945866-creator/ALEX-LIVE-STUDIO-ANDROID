@@ -4,7 +4,7 @@ Native Kotlin + Jetpack Compose broadcast studio for Android phones and tablets.
 
 ## 2.0 rebuild status
 
-This branch is the controlled 2.0 rebuild line. It preserves the existing RootEncoder / MediaProjection foundation while removing the unused duplicate Studio workspace implementation.
+This branch is the controlled 2.0 rebuild line. Build workflow is enabled for this fix branch. It preserves the existing RootEncoder / MediaProjection foundation while removing the unused duplicate Studio workspace implementation.
 
 ### Current verified source modules
 - Dashboard and adaptive navigation shell
