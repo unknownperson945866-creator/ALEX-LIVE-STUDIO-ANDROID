@@ -272,7 +272,7 @@ private fun ConnectionChip(name: String, connected: Boolean) {
 
 @Composable
 private fun StudioChoice(label: String, selected: String, options: List<String>, onSelect: (String) -> Unit) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.widthIn(min = 110.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(label, color = StudioMuted, fontSize = 9.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             options.forEach { option ->
