@@ -145,9 +145,10 @@ internal fun VisualSceneEditorPage() {
                                             change.consume()
                                             val canvasWpx = with(density) { canvasWidth.toPx() }
                                             val canvasHpx = with(density) { canvasHeight.toPx() }
-                                            updateLayer(layer.copy(
-                                                x = (layer.x + dragAmount.x / canvasWpx).coerceIn(0f, 1f - layer.width),
-                                                y = (layer.y + dragAmount.y / canvasHpx).coerceIn(0f, 1f - layer.height)
+                                            val current = layers.firstOrNull { it.id == layer.id } ?: return@detectDragGestures
+                                            updateLayer(current.copy(
+                                                x = (current.x + dragAmount.x / canvasWpx).coerceIn(0f, 1f - current.width),
+                                                y = (current.y + dragAmount.y / canvasHpx).coerceIn(0f, 1f - current.height)
                                             ))
                                             selectedId = layer.id
                                         }
