@@ -16,7 +16,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -283,6 +285,7 @@ private fun ScenesPage2() {
             Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF050404), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                 if (selected == null) Text("Select or add a layer", color = S2Muted, fontSize = 10.sp)
                 else if (selected.visible) Text(selected.content, color = textColor, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = when (fontChoice) { "Serif" -> FontFamily.Serif; "Mono" -> FontFamily.Monospace; else -> FontFamily.SansSerif },
                     modifier = Modifier.graphicsLayer { rotationZ = rotation; translationX = positionX; translationY = positionY; scaleX = scale; scaleY = scale })
                 else Text("Selected layer is hidden", color = S2Muted, fontSize = 10.sp)
             }
