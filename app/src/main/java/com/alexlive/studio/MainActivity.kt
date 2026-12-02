@@ -76,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -87,11 +88,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-internal val AppBackground = Color(0xFF090B10)
-internal val Panel = Color(0xFF151923)
-internal val PanelAlt = Color(0xFF1D2330)
-internal val Accent = Color(0xFFE53945)
-internal val TextMuted = Color(0xFF9AA4B5)
+internal val AppBackground = Color(0xFF090707)
+internal val Panel = Color(0xFF151212)
+internal val PanelAlt = Color(0xFF241619)
+internal val Accent = Color(0xFFE31837)
+internal val TextMuted = Color(0xFF91888B)
 internal val Green = Color(0xFF39C98A)
 
 private data class PageItem(val id: String, val title: String, val icon: ImageVector)
@@ -192,7 +193,7 @@ private fun AlexLiveApp(
         containerColor = AppBackground,
         bottomBar = {
             if (!wideLayout) {
-                NavigationBar(containerColor = Color(0xFF10131B), contentColor = Color.White) {
+                NavigationBar(containerColor = Color(0xFF100809), contentColor = Color.White) {
                     mobileItems.forEach { id ->
                         val item = pages.firstOrNull { it.id == id }
                         val selected = if (id == "more") selectedPage in morePages else selectedPage == id
@@ -204,7 +205,7 @@ private fun AlexLiveApp(
                             colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
                                 selectedIconColor = Color.White,
                                 selectedTextColor = Color.White,
-                                indicatorColor = Color(0xFF6A202B),
+                                indicatorColor = Color(0xFF3A101B),
                                 unselectedIconColor = TextMuted,
                                 unselectedTextColor = TextMuted
                             )
@@ -218,7 +219,7 @@ private fun AlexLiveApp(
             if (wideLayout) {
                 Column(
                     Modifier.width(204.dp).fillMaxSize()
-                        .background(Color(0xFF10131B))
+                        .background(Color(0xFF100809))
                         .padding(horizontal = 12.dp, vertical = 15.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
@@ -241,7 +242,7 @@ private fun AlexLiveApp(
                             val selected = selectedPage == item.id
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .background(if (selected) Color(0xFF3A1D27) else Color.Transparent, RoundedCornerShape(11.dp))
+                                    .background(if (selected) Color(0xFF310B14) else Color.Transparent, RoundedCornerShape(11.dp))
                                     .clickable { selectedPage = item.id }
                                     .padding(horizontal = 11.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -266,7 +267,7 @@ private fun AlexLiveApp(
             }
             Column(Modifier.weight(1f).fillMaxSize().background(AppBackground)) {
                 Row(
-                    Modifier.fillMaxWidth().background(Color(0xFF0D1017)).padding(horizontal = 17.dp, vertical = 11.dp),
+                    Modifier.fillMaxWidth().background(Color(0xFF100809)).padding(horizontal = 17.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -321,15 +322,35 @@ private fun AlexLiveApp(
 @Composable
 internal fun PageFrame(title: String, subtitle: String, content: @Composable () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().background(AppBackground).verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF19090D), AppBackground, AppBackground)))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
-            Text(subtitle, color = TextMuted, fontSize = 13.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                when (title) {
+                    "ALEX LIVE STUDIO" -> "CONTROL CENTER"
+                    "Scenes & Overlays" -> "WORKSPACE / EDITOR"
+                    "Audio Mixer" -> "STAGE 4 — CORE"
+                    "Live Chat" -> "COMMUNITY"
+                    "Recordings" -> "MEDIA LIBRARY"
+                    "Destinations" -> "STREAM OUTPUT"
+                    "Settings" -> "CONFIGURATION"
+                    "AI Tools" -> "STAGE 8"
+                    "Avatars" -> "STAGE 6"
+                    "Admin Console" -> "ADMINISTRATION"
+                    "Diagnostics" -> "SYSTEM HEALTH"
+                    else -> "ALEX LIVE STUDIO 2.0"
+                }.uppercase(),
+                color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.2.sp
+            )
+            Text(title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
         }
         content()
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 
