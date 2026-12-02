@@ -1,4 +1,5 @@
 name: Android Debug APK
+# Rebuild verification for latest Canva exact studio changes
 
 on:
   workflow_dispatch:
