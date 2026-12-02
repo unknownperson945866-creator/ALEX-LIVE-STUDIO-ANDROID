@@ -199,16 +199,47 @@ private fun AlexLiveApp(
     ) { innerPadding ->
         Row(Modifier.fillMaxSize().padding(innerPadding)) {
             if (wideLayout) {
-                NavigationRail(containerColor = Panel) {
-                    pages.forEach { item ->
-                        NavigationRailItem(
-                            selected = selectedPage == item.id,
-                            onClick = { selectedPage = item.id },
-                            icon = { Icon(item.icon, contentDescription = null) },
-                            label = { Text(item.title, fontSize = 10.sp) },
-                            alwaysShowLabel = true
-                        )
+                Column(
+                    Modifier.width(216.dp).fillMaxSize().background(Panel).padding(horizontal = 12.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            Modifier.size(36.dp).background(Accent, RoundedCornerShape(11.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Videocam, contentDescription = null, tint = Color.White)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("ALEX LIVE", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                            Text("STUDIO", color = TextMuted, fontSize = 10.sp, letterSpacing = 2.sp)
+                        }
                     }
+                    Text("WORKSPACE", Modifier.padding(start = 10.dp, top = 14.dp, bottom = 3.dp), color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    pages.forEach { item ->
+                        val selected = selectedPage == item.id
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .background(if (selected) Color(0xFF342027) else Color.Transparent, RoundedCornerShape(12.dp))
+                                .clickable { selectedPage = item.id }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(item.icon, contentDescription = null, tint = if (selected) Color.White else TextMuted, modifier = Modifier.size(19.dp))
+                            Text(item.title, color = if (selected) Color.White else TextMuted, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                            if (selected) {
+                                Spacer(Modifier.weight(1f))
+                                Box(Modifier.size(6.dp).background(Accent, CircleShape))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text("ANDROID STUDIO • 1.0.0", Modifier.padding(8.dp), color = TextMuted, fontSize = 9.sp)
                 }
             }
             Box(Modifier.weight(1f).fillMaxSize()) {
