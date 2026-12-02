@@ -12,6 +12,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -178,21 +179,29 @@ private fun AlexLiveApp(
 ) {
     var selectedPage by remember { mutableStateOf("home") }
     val wideLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
+    val mobileItems = listOf("home", "studio", "scenes", "audio", "more")
+    val morePages = listOf("chat", "overlays", "recordings", "destinations", "settings")
 
     Scaffold(
         containerColor = AppBackground,
         bottomBar = {
             if (!wideLayout) {
-                NavigationBar(containerColor = Panel) {
-                    val mobileItems = listOf("home", "studio", "scenes", "audio", "more")
+                NavigationBar(containerColor = Color(0xFF10131B), contentColor = Color.White) {
                     mobileItems.forEach { id ->
                         val item = pages.firstOrNull { it.id == id }
-                        val isSelected = if (id == "more") selectedPage in listOf("chat", "overlays", "recordings", "destinations", "settings") else selectedPage == id
+                        val selected = if (id == "more") selectedPage in morePages else selectedPage == id
                         NavigationBarItem(
-                            selected = isSelected,
+                            selected = selected,
                             onClick = { selectedPage = if (id == "more") "more" else id },
                             icon = { Icon(if (item == null) Icons.Default.MoreHoriz else item.icon, contentDescription = null) },
-                            label = { Text(item?.title ?: "More", fontSize = 10.sp) }
+                            label = { Text(item?.title ?: "More", fontSize = 10.sp) },
+                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color.White,
+                                selectedTextColor = Color.White,
+                                indicatorColor = Color(0xFF6A202B),
+                                unselectedIconColor = TextMuted,
+                                unselectedTextColor = TextMuted
+                            )
                         )
                     }
                 }
@@ -202,70 +211,95 @@ private fun AlexLiveApp(
         Row(Modifier.fillMaxSize().padding(innerPadding)) {
             if (wideLayout) {
                 Column(
-                    Modifier.width(216.dp).fillMaxSize().background(Panel).padding(horizontal = 12.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier.width(204.dp).fillMaxSize()
+                        .background(Color(0xFF10131B))
+                        .padding(horizontal = 12.dp, vertical = 15.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            Modifier.size(36.dp).background(Accent, RoundedCornerShape(11.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Box(Modifier.size(40.dp).background(Accent, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.Videocam, contentDescription = null, tint = Color.White)
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("ALEX LIVE", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                            Text("STUDIO", color = TextMuted, fontSize = 10.sp, letterSpacing = 2.sp)
+                            Text("STUDIO 2.0", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                         }
                     }
-                    Text("WORKSPACE", Modifier.padding(start = 10.dp, top = 14.dp, bottom = 3.dp), color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    pages.forEach { item ->
-                        val selected = selectedPage == item.id
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .background(if (selected) Color(0xFF342027) else Color.Transparent, RoundedCornerShape(12.dp))
-                                .clickable { selectedPage = item.id }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(item.icon, contentDescription = null, tint = if (selected) Color.White else TextMuted, modifier = Modifier.size(19.dp))
-                            Text(item.title, color = if (selected) Color.White else TextMuted, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                            if (selected) {
-                                Spacer(Modifier.weight(1f))
-                                Box(Modifier.size(6.dp).background(Accent, CircleShape))
+                    Text("WORKSPACE", Modifier.padding(start = 9.dp, top = 15.dp, bottom = 3.dp), color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        pages.forEach { item ->
+                            val selected = selectedPage == item.id
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .background(if (selected) Color(0xFF3A1D27) else Color.Transparent, RoundedCornerShape(11.dp))
+                                    .clickable { selectedPage = item.id }
+                                    .padding(horizontal = 11.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(11.dp)
+                            ) {
+                                Icon(item.icon, contentDescription = null, tint = if (selected) Color.White else TextMuted, modifier = Modifier.size(18.dp))
+                                Text(item.title, color = if (selected) Color.White else TextMuted, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                if (selected) {
+                                    Spacer(Modifier.weight(1f))
+                                    Box(Modifier.size(6.dp).background(Accent, CircleShape))
+                                }
                             }
                         }
                     }
-                    Spacer(Modifier.weight(1f))
-                    Text("ANDROID STUDIO • 1.0.0", Modifier.padding(8.dp), color = TextMuted, fontSize = 9.sp)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).background(if (isCapturing) Green else TextMuted, CircleShape))
+                        Spacer(Modifier.width(7.dp))
+                        Text(if (isCapturing) "CAPTURE ACTIVE" else "ENGINE STANDBY", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("ANDROID • BUILD 2.0", Modifier.padding(start = 7.dp), color = TextMuted, fontSize = 8.sp)
                 }
             }
-            Box(Modifier.weight(1f).fillMaxSize()) {
-                // Keep Studio alive behind other pages so its TextureView and the
-                // MediaProjection virtual display are not torn down on navigation.
-                ObsStudioWorkspacePage(
-                    isCapturing, captureMessage, onStartCapture, onStopCapture,
-                    onOpenScenes = { selectedPage = "scenes" },
-                    onOpenDestinations = { selectedPage = "destinations" },
-                    modifier = Modifier.fillMaxSize()
-                        .alpha(if (selectedPage == "studio") 1f else 0f)
-                        .zIndex(if (selectedPage == "studio") 1f else -1f)
-                )
-                if (selectedPage != "studio") {
-                    when (selectedPage) {
-                        "home" -> DashboardPage(isCapturing, captureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
-                        "scenes" -> VisualSceneEditorPage()
-                        "audio" -> AudioMixerPage()
-                        "chat" -> ChatPage()
-                        "overlays" -> OverlaysPage()
-                        "recordings" -> RecordingsPage()
-                        "destinations" -> DestinationsPage()
-                        "settings" -> SettingsPage()
-                        else -> MorePage(onNavigate = { selectedPage = it })
+            Column(Modifier.weight(1f).fillMaxSize().background(AppBackground)) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFF0D1017)).padding(horizontal = 17.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(pages.firstOrNull { it.id == selectedPage }?.title ?: "Workspace", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("LIVE PRODUCTION WORKSPACE", color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(7.dp).background(if (isCapturing) Green else TextMuted, CircleShape))
+                        Text(if (isCapturing) "CAPTURING" else "STANDBY", color = if (isCapturing) Green else TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Box(Modifier.fillMaxSize()) {
+                    // Keep the capture workspace mounted while navigating. Recreating its
+                    // TextureView can invalidate the active Android MediaProjection preview.
+                    ObsStudioWorkspacePage(
+                        isCapturing, captureMessage, onStartCapture, onStopCapture,
+                        onOpenScenes = { selectedPage = "scenes" },
+                        onOpenDestinations = { selectedPage = "destinations" },
+                        modifier = Modifier.fillMaxSize()
+                            .alpha(if (selectedPage == "studio") 1f else 0f)
+                            .zIndex(if (selectedPage == "studio") 1f else -1f)
+                    )
+                    if (selectedPage != "studio") {
+                        androidx.compose.animation.Crossfade(
+                            targetState = selectedPage,
+                            label = "alex-page-transition"
+                        ) { page ->
+                            when (page) {
+                                "home" -> DashboardPage(isCapturing, captureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
+                                "scenes" -> VisualSceneEditorPage()
+                                "audio" -> AudioMixerPage()
+                                "chat" -> ChatPage()
+                                "overlays" -> OverlaysPage()
+                                "recordings" -> RecordingsPage()
+                                "destinations" -> DestinationsPage()
+                                "settings" -> SettingsPage()
+                                else -> MorePage(onNavigate = { selectedPage = it })
+                            }
+                        }
                     }
                 }
             }
