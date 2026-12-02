@@ -206,49 +206,118 @@ private fun StudioPage2(
 
 @Composable
 private fun ScenesPage2() {
-    data class Layer2(val name: String, val type: String)
+    data class Layer2(val id: Int, val name: String, val type: String, val content: String, val visible: Boolean = true)
     val sceneNames = listOf("Starting Soon", "Main Gameplay", "BRB", "Ending")
-    var scene by remember { mutableStateOf(sceneNames[1]) }
-    var layers by remember { mutableStateOf(listOf(Layer2("Camera", "Camera"), Layer2("Stream Title", "Text"), Layer2("Gameplay", "Screen"))) }
-    var enabled by remember { mutableStateOf(setOf("Camera", "Stream Title", "Gameplay")) }
+    var scene by remember { mutableStateOf("Main Gameplay") }
+    var nextId by remember { mutableIntStateOf(4) }
+    var layers by remember { mutableStateOf(listOf(
+        Layer2(1, "Camera", "Camera", "Camera source"),
+        Layer2(2, "Stream Title", "Text", "ALEX LIVE STUDIO"),
+        Layer2(3, "Gameplay", "Screen", "Screen capture")
+    )) }
+    var selectedId by remember { mutableIntStateOf(2) }
     var animate by remember { mutableStateOf(false) }
     var scale by remember { mutableFloatStateOf(1f) }
     var rotation by remember { mutableFloatStateOf(0f) }
+    var positionX by remember { mutableFloatStateOf(0f) }
+    var positionY by remember { mutableFloatStateOf(0f) }
+    var textColor by remember { mutableStateOf(S2Text) }
+    var fontChoice by remember { mutableStateOf("Sans") }
     var defaultSaved by remember { mutableStateOf(false) }
+    val selected = layers.firstOrNull { it.id == selectedId }
     Row(Modifier.fillMaxSize().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Panel2("SCENES MENU", Modifier.weight(0.8f)) {
+        Panel2("SCENES MENU", Modifier.weight(0.82f)) {
             sceneNames.forEach { name ->
-                Row(Modifier.fillMaxWidth().clickable { scene = name }.background(if (scene == name) Color(0xFF43111D) else Color.Transparent, RoundedCornerShape(7.dp)).padding(10.dp)) {
-                    Text(name, color = S2Text, fontSize = 11.sp)
+                Row(Modifier.fillMaxWidth().clickable { scene = name; defaultSaved = false }
+                    .background(if (scene == name) Color(0xFF43111D) else Color.Transparent, RoundedCornerShape(7.dp)).padding(10.dp)) {
+                    Text(name, color = if (scene == name) S2Text else S2Muted, fontSize = 11.sp)
                 }
             }
             Spacer(Modifier.weight(1f))
-            Button(onClick = { defaultSaved = true }, colors = ButtonDefaults.buttonColors(containerColor = S2Red), modifier = Modifier.fillMaxWidth()) { Text(if (defaultSaved) "DEFAULT SAVED" else "SAVE AS DEFAULT", fontSize = 9.sp) }
+            Button(onClick = { defaultSaved = true }, colors = ButtonDefaults.buttonColors(containerColor = S2Red), modifier = Modifier.fillMaxWidth()) {
+                Text(if (defaultSaved) "DEFAULT SAVED" else "SAVE AS DEFAULT", fontSize = 9.sp)
+            }
+            Text("Session-only save indicator", color = S2Muted, fontSize = 8.sp)
         }
-        Panel2("SCENE LAYERS", Modifier.weight(1f)) {
+        Panel2("SCENE LAYERS", Modifier.weight(1.05f)) {
             Text(scene, color = S2Red, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-            layers.forEach { layer ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(layer.name, color = S2Text, fontSize = 11.sp)
-                        Text(layer.type, color = S2Muted, fontSize = 9.sp)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                layers.forEach { layer ->
+                    Row(Modifier.fillMaxWidth().background(if (selectedId == layer.id) Color(0xFF35131B) else Color.Transparent, RoundedCornerShape(7.dp))
+                        .clickable { selectedId = layer.id }.padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(layer.name, color = S2Text, fontSize = 10.sp)
+                            Text(layer.type, color = S2Muted, fontSize = 8.sp)
+                        }
+                        IconButton(onClick = { layers = layers.map { if (it.id == layer.id) it.copy(visible = !it.visible) else it } }, modifier = Modifier.size(30.dp)) {
+                            Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null,
+                                tint = if (layer.visible) S2Red else S2Muted, modifier = Modifier.size(16.dp))
+                        }
                     }
-                    Switch(checked = layer.name in enabled, onCheckedChange = { on -> enabled = if (on) enabled + layer.name else enabled - layer.name })
                 }
             }
-            OutlinedButton(onClick = { layers = layers + Layer2("New Text", "Text") }, modifier = Modifier.fillMaxWidth()) { Text("ADD LAYER", fontSize = 9.sp) }
+            Text("ADD SOURCE", color = S2Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                listOf("Text", "Camera", "Image", "Video", "Screen").forEach { type ->
+                    OutlinedButton(onClick = {
+                        val id = nextId++
+                        layers = layers + Layer2(id, "$type $id", type, if (type == "Text") "New Text" else "$type source placeholder")
+                        selectedId = id
+                        defaultSaved = false
+                    }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 3.dp), modifier = Modifier.weight(1f)) {
+                        Text(type, fontSize = 8.sp, maxLines = 1)
+                    }
+                }
+            }
+            OutlinedButton(onClick = {
+                if (selected != null) {
+                    layers = layers.filterNot { it.id == selectedId }
+                    selectedId = layers.firstOrNull()?.id ?: 0
+                }
+            }, enabled = selected != null, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Delete, null, modifier = Modifier.size(14.dp))
+                Text("REMOVE SELECTED", fontSize = 8.sp)
+            }
         }
-        Panel2("SELECTED SCENE EDITOR", Modifier.weight(1.5f)) {
+        Panel2("SELECTED SCENE EDITOR", Modifier.weight(1.65f)) {
             Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF050404), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(scene.uppercase(), color = S2Text, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                    Text("Select and move scene elements here", color = S2Muted, fontSize = 9.sp)
-                }
+                if (selected == null) Text("Select or add a layer", color = S2Muted, fontSize = 10.sp)
+                else if (selected.visible) Text(selected.content, color = textColor, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.graphicsLayer { rotationZ = rotation; translationX = positionX; translationY = positionY; scaleX = scale; scaleY = scale })
+                else Text("Selected layer is hidden", color = S2Muted, fontSize = 10.sp)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("ANIMATED SCENES", Modifier.weight(1f), color = S2Text, fontSize = 10.sp); Switch(animate, { animate = it }) }
-            Text("SIZE / SCALE", color = S2Muted, fontSize = 9.sp); Slider(scale, { scale = it }, valueRange = 0.2f..2f)
-            Text("ROTATE", color = S2Muted, fontSize = 9.sp); Slider(rotation, { rotation = it }, valueRange = -180f..180f)
-            Text("TEXT • FONT • COLOUR • POSITION", color = S2Muted, fontSize = 9.sp)
+            if (selected != null) {
+                Text("LAYER NAME", color = S2Muted, fontSize = 8.sp)
+                OutlinedTextField(value = selected.name, onValueChange = { value ->
+                    layers = layers.map { if (it.id == selectedId) it.copy(name = value) else it }
+                }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (selected.type == "Text") {
+                    OutlinedTextField(value = selected.content, onValueChange = { value ->
+                        layers = layers.map { if (it.id == selectedId) it.copy(content = value) else it }
+                    }, label = { Text("Text content", fontSize = 9.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    ChoiceRow2("FONT", fontChoice, listOf("Sans", "Serif", "Mono")) { fontChoice = it }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("TEXT COLOUR", color = S2Muted, fontSize = 8.sp)
+                        listOf(S2Text, S2Red, Color(0xFFFFC857), Color(0xFF54C7FF), Color(0xFF69D391)).forEach { color ->
+                            Box(Modifier.size(22.dp).background(color, RoundedCornerShape(5.dp))
+                                .border(if (textColor == color) 2.dp else 0.dp, Color.White, RoundedCornerShape(5.dp)).clickable { textColor = color })
+                        }
+                    }
+                }
+                Text("SIZE / SCALE  ${"%.2f".format(scale)}x", color = S2Muted, fontSize = 8.sp)
+                Slider(scale, { scale = it }, valueRange = 0.5f..2f)
+                Text("ROTATION  ${rotation.toInt()}°", color = S2Muted, fontSize = 8.sp)
+                Slider(rotation, { rotation = it }, valueRange = -180f..180f)
+                Text("POSITION X", color = S2Muted, fontSize = 8.sp)
+                Slider(positionX, { positionX = it }, valueRange = -250f..250f)
+                Text("POSITION Y", color = S2Muted, fontSize = 8.sp)
+                Slider(positionY, { positionY = it }, valueRange = -150f..150f)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("ANIMATED SCENES", Modifier.weight(1f), color = S2Text, fontSize = 9.sp)
+                Switch(animate, { animate = it })
+            }
+            Text(if (animate) "Animation toggle enabled; motion presets not connected." else "Animation toggle disabled.", color = S2Muted, fontSize = 8.sp)
         }
     }
 }
