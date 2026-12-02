@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme {
                 Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color(0xFF090707)) {
-                    AlexStudio2App(
+                    CanvaExactStructureApp(
                         isCapturing = capturing,
                         captureMessage = message,
                         onStartCapture = ::requestScreenCapture,
