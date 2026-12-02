@@ -94,8 +94,13 @@ internal fun ObsStudioWorkspacePage(
                         }
                         Dock("SOURCES", Modifier.weight(1f).fillMaxHeight()) {
                             Text("◉ Display Capture", color = if (engine.captureActive) Green else Color.White, fontSize = 10.sp)
-                            Text("＋ Add source", color = TextMuted, fontSize = 10.sp)
-                            Text("Camera, image, text and browser output still need implementation.", color = TextMuted, fontSize = 9.sp)
+                            Text(
+                                "＋ Add / edit sources",
+                                color = Accent,
+                                fontSize = 10.sp,
+                                modifier = Modifier.clickable(onClick = onOpenScenes).padding(4.dp)
+                            )
+                            Text("Opens the scene editor. Scene layers are not yet composited into the outgoing stream.", color = TextMuted, fontSize = 9.sp)
                         }
                         Dock("AUDIO MIXER", Modifier.weight(1.2f).fillMaxHeight()) {
                             Text("Microphone", color = Color.White, fontSize = 9.sp)
@@ -104,8 +109,8 @@ internal fun ObsStudioWorkspacePage(
                             Slider(value = system, onValueChange = { system = it; StreamEngineBridge.setSystemVolume(it) })
                         }
                         Dock("TRANSITIONS", Modifier.weight(0.8f).fillMaxHeight()) {
-                            Text("Fade", color = Color.White, fontSize = 10.sp)
-                            Text("300 ms", color = TextMuted, fontSize = 9.sp)
+                            Text("Not connected", color = TextMuted, fontSize = 10.sp)
+                            Text("Scene transitions are not applied to the encoder yet.", color = TextMuted, fontSize = 9.sp)
                         }
                         Dock("CONTROLS", Modifier.weight(1f).fillMaxHeight()) {
                             Button(onClick = onOpenDestinations, modifier = Modifier.fillMaxWidth(),
