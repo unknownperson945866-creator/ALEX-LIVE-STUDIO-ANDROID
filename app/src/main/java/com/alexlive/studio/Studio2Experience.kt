@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -125,6 +126,12 @@ private fun StudioPage2(
     var selectedScene by remember { mutableStateOf("MAIN") }
     var mic by remember { mutableFloatStateOf(0.8f) }
     var system by remember { mutableFloatStateOf(0.7f) }
+    var endpoint by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val engineStatus by StreamEngineBridge.status.collectAsState()
+    val live = engineStatus.streaming
+    val recording = engineStatus.recording
+    val captureActive = engineStatus.captureActive
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Panel2("CHAT", Modifier.weight(0.95f).height(300.dp)) {
@@ -137,10 +144,10 @@ private fun StudioPage2(
             Panel2("LIVE STREAM SCREEN", Modifier.weight(2.2f).height(300.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("PROGRAM PREVIEW", color = S2Muted, fontSize = 9.sp, modifier = Modifier.weight(1f))
-                    Text(if (capturing) "SIGNAL ACTIVE" else "NO SIGNAL", color = if (capturing) S2Green else S2Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text(if (captureActive) "SIGNAL ACTIVE" else "NO SIGNAL", color = if (captureActive) S2Green else S2Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF050404), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                    if (capturing) AndroidView(factory = { TextureView(it) }, modifier = Modifier.fillMaxSize())
+                    if (captureActive) AndroidView(factory = { view -> TextureView(view).also { StreamEngineBridge.attachPreview(it) } }, update = { StreamEngineBridge.attachPreview(it) }, onRelease = { StreamEngineBridge.detachPreview() }, modifier = Modifier.fillMaxSize())
                     else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.Monitor, null, tint = S2Muted, modifier = Modifier.size(34.dp))
                         Text("LIVE STREAM SCREEN", color = S2Muted, fontSize = 11.sp)
@@ -154,14 +161,20 @@ private fun StudioPage2(
                     }
                     OutlinedButton(onClick = openCanvas) { Text("QUALITY / CANVAS", fontSize = 9.sp) }
                 }
+                OutlinedTextField(value = endpoint, onValueChange = { endpoint = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("RTMP / RTMPS publishing URL", fontSize = 10.sp) }, placeholder = { Text("rtmps://…", fontSize = 10.sp) })
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = { if (live) StreamEngineBridge.stopStream(context) else StreamEngineBridge.startStream(context, endpoint.trim()) }, enabled = captureActive && (live || endpoint.startsWith("rtmp://", true) || endpoint.startsWith("rtmps://", true)), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (live) S2Panel2 else S2Red)) { Text(if (live) "END LIVE" else "GO LIVE", fontSize = 10.sp) }
+                    OutlinedButton(onClick = { if (recording) StreamEngineBridge.stopRecording(context) else StreamEngineBridge.startRecording(context) }, enabled = captureActive) { Text(if (recording) "STOP REC" else "RECORD", fontSize = 10.sp) }
+                }
             }
             Panel2("STATUS", Modifier.weight(0.9f).height(300.dp)) {
-                StatusLine2("Capture", if (capturing) "Active" else "Idle", capturing)
-                StatusLine2("Stream", "Not connected", false)
-                StatusLine2("Encoder", "Standby", false)
+                StatusLine2("Capture", if (captureActive) "Active" else "Idle", captureActive)
+                StatusLine2("Stream", if (live) "LIVE" else "Not connected", live)
+                StatusLine2("Recording", if (recording) "Recording" else "Stopped", recording)
+                StatusLine2("Encoder", if (engineStatus.ready) "Ready" else "Standby", engineStatus.ready)
                 StatusLine2("Network", "—", false)
                 Spacer(Modifier.height(8.dp))
-                Text(message, color = S2Muted, fontSize = 9.sp)
+                Text(engineStatus.message.ifBlank { message }, color = S2Muted, fontSize = 9.sp)
                 Spacer(Modifier.weight(1f))
                 Text("SCENES", color = S2Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 listOf("START", "MAIN", "BRB", "END").forEach { name ->
@@ -174,8 +187,8 @@ private fun StudioPage2(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Panel2("AUDIO", Modifier.weight(1.1f)) {
-                VolumeRow2("MICROPHONE", mic) { mic = it }
-                VolumeRow2("SYSTEM AUDIO", system) { system = it }
+                VolumeRow2("MICROPHONE", mic) { mic = it; StreamEngineBridge.setMicrophoneVolume(it) }
+                VolumeRow2("SYSTEM AUDIO", system) { system = it; StreamEngineBridge.setSystemVolume(it) }
             }
             Panel2("CONNECTED DEVICES", Modifier.weight(1f)) {
                 StatusLine2("Discord", "Not connected", false)
@@ -280,11 +293,11 @@ private fun AudioPage2() {
     var desktopMute by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Panel2("AUDIO MIXER", Modifier.fillMaxWidth()) {
-            Text("MICROPHONE", color = S2Text, fontSize = 11.sp); Slider(mic, { mic = it }, enabled = !micMute)
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Mute microphone", Modifier.weight(1f), color = S2Muted); Switch(micMute, { micMute = it }) }
+            Text("MICROPHONE", color = S2Text, fontSize = 11.sp); Slider(mic, { mic = it; StreamEngineBridge.setMicrophoneVolume(if (micMute) 0f else it) }, enabled = !micMute)
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Mute microphone", Modifier.weight(1f), color = S2Muted); Switch(micMute, { micMute = it; StreamEngineBridge.setMicrophoneVolume(if (it) 0f else mic) }) }
             Divider(color = S2Line)
-            Text("SYSTEM AUDIO", color = S2Text, fontSize = 11.sp); Slider(desktop, { desktop = it }, enabled = !desktopMute)
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Mute system audio", Modifier.weight(1f), color = S2Muted); Switch(desktopMute, { desktopMute = it }) }
+            Text("SYSTEM AUDIO", color = S2Text, fontSize = 11.sp); Slider(desktop, { desktop = it; StreamEngineBridge.setSystemVolume(if (desktopMute) 0f else it) }, enabled = !desktopMute)
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Mute system audio", Modifier.weight(1f), color = S2Muted); Switch(desktopMute, { desktopMute = it; StreamEngineBridge.setSystemVolume(if (it) 0f else desktop) }) }
         }
     }
 }
