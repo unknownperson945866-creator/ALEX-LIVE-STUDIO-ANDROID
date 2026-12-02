@@ -1,5 +1,5 @@
 name: Android Debug APK
-# Rebuild verification for latest Canva exact studio changes
+# Rebuild verification for corrected Compose StateFlow import
 
 on:
   workflow_dispatch:
