@@ -177,6 +177,9 @@ private fun AlexLiveApp(
     onStartCapture: () -> Unit,
     onStopCapture: () -> Unit
 ) {
+    val engineStatus by StreamEngineBridge.status.collectAsState()
+    val actualCaptureActive = engineStatus.captureActive
+    val actualCaptureMessage = if (engineStatus.ready || engineStatus.captureActive) engineStatus.message else captureMessage
     var selectedPage by remember { mutableStateOf("home") }
     val wideLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
     val mobileItems = listOf("home", "studio", "scenes", "audio", "more")
@@ -251,9 +254,9 @@ private fun AlexLiveApp(
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(7.dp).background(if (isCapturing) Green else TextMuted, CircleShape))
+                        Box(Modifier.size(7.dp).background(if (actualCaptureActive) Green else TextMuted, CircleShape))
                         Spacer(Modifier.width(7.dp))
-                        Text(if (isCapturing) "CAPTURE ACTIVE" else "ENGINE STANDBY", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(if (actualCaptureActive) "CAPTURE ACTIVE" else "ENGINE STANDBY", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
                     Text("ANDROID • BUILD 2.0", Modifier.padding(start = 7.dp), color = TextMuted, fontSize = 8.sp)
                 }
@@ -268,15 +271,15 @@ private fun AlexLiveApp(
                         Text("LIVE PRODUCTION WORKSPACE", color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.size(7.dp).background(if (isCapturing) Green else TextMuted, CircleShape))
-                        Text(if (isCapturing) "CAPTURING" else "STANDBY", color = if (isCapturing) Green else TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.size(7.dp).background(if (actualCaptureActive) Green else TextMuted, CircleShape))
+                        Text(if (actualCaptureActive) "CAPTURING" else "STANDBY", color = if (actualCaptureActive) Green else TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Box(Modifier.fillMaxSize()) {
                     // Keep the capture workspace mounted while navigating. Recreating its
                     // TextureView can invalidate the active Android MediaProjection preview.
                     ObsStudioWorkspacePage(
-                        isCapturing, captureMessage, onStartCapture, onStopCapture,
+                        actualCaptureActive, actualCaptureMessage, onStartCapture, onStopCapture,
                         onOpenScenes = { selectedPage = "scenes" },
                         onOpenDestinations = { selectedPage = "destinations" },
                         modifier = Modifier.fillMaxSize()
@@ -289,7 +292,7 @@ private fun AlexLiveApp(
                             label = "alex-page-transition"
                         ) { page ->
                             when (page) {
-                                "home" -> DashboardPage(isCapturing, captureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
+                                "home" -> DashboardPage(actualCaptureActive, actualCaptureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
                                 "scenes" -> VisualSceneEditorPage()
                                 "audio" -> AudioMixerPage()
                                 "chat" -> ChatPage()
