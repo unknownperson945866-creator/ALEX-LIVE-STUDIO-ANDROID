@@ -73,89 +73,6 @@ private data class CanvasLayer(
 )
 
 @Composable
-internal fun StudioWorkspacePage(
-    isCapturing: Boolean,
-    captureMessage: String,
-    onStartCapture: () -> Unit,
-    onStopCapture: () -> Unit,
-    onOpenScenes: () -> Unit
-) {
-    var activeScene by remember { mutableStateOf("Main Gameplay") }
-    var previewTexture by remember { mutableStateOf<TextureView?>(null) }
-    val engineStatus by StreamEngineBridge.status.collectAsState()
-    LaunchedEffect(previewTexture, engineStatus.captureActive) {
-        val view = previewTexture
-        if (view != null && engineStatus.captureActive) StreamEngineBridge.attachPreview(view)
-        if (!engineStatus.captureActive) StreamEngineBridge.detachPreview()
-    }
-    DisposableEffect(Unit) {
-        onDispose { StreamEngineBridge.detachPreview() }
-    }
-    PageFrame("Studio", "ALEX LIVE • Production control room") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(8.dp).background(if (engineStatus.captureActive) Green else TextMuted, RoundedCornerShape(50)))
-            Text(if (engineStatus.streaming) "LIVE" else if (engineStatus.captureActive) "CAPTURE ACTIVE" else "STUDIO OFFLINE", color = if (engineStatus.streaming || engineStatus.captureActive) Green else TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            Text("720p • 30 FPS", color = TextMuted, fontSize = 10.sp)
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF05070B)), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("PROGRAM", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text(if (engineStatus.captureActive) "ENCODER PREVIEW" else "NO SIGNAL", color = if (engineStatus.captureActive) Green else TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                Box(
-                    Modifier.fillMaxWidth().height(230.dp).background(Color(0xFF111722), RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AndroidView(
-                        factory = { viewContext -> TextureView(viewContext).also { previewTexture = it } },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    if (!engineStatus.captureActive) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text("ALEX LIVE STUDIO", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                            Text("Start screen capture to activate the encoder preview.", color = TextMuted, fontSize = 11.sp)
-                        }
-                    }
-                    Text(activeScene.uppercase(), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(9.dp).background(Color(0xCC090B10), RoundedCornerShape(5.dp)).padding(horizontal = 8.dp, vertical = 5.dp))
-                }
-                Text(engineStatus.message.ifBlank { captureMessage }, color = TextMuted, fontSize = 10.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = if (isCapturing) onStopCapture else onStartCapture,
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                        shape = RoundedCornerShape(10.dp)
-                    ) { Text(if (isCapturing) "Stop capture" else "Start capture", fontSize = 12.sp) }
-                    OutlinedButton(onClick = onOpenScenes, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
-                        Text("Edit layout", fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-        Text("SCENES", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("Starting Soon", "Main Gameplay", "BRB", "Ending").forEach { scene ->
-                val selected = activeScene == scene
-                Card(
-                    modifier = Modifier.clickable { activeScene = scene },
-                    colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFF57212B) else Panel),
-                    shape = RoundedCornerShape(9.dp)
-                ) { Text(scene, color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp)) }
-            }
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("PRODUCTION STATUS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                Text("Native H.264/AAC encoder is prepared for screen capture, RTMP publishing and local MP4 recording. Confirm each feature on your device before relying on it.", color = TextMuted, fontSize = 11.sp)
-            }
-        }
-    }
-}
-
-@Composable
 internal fun VisualSceneEditorPage() {
     val context = LocalContext.current
     var layers by remember(context) { mutableStateOf(loadSavedLayers(context)) }
@@ -228,9 +145,10 @@ internal fun VisualSceneEditorPage() {
                                             change.consume()
                                             val canvasWpx = with(density) { canvasWidth.toPx() }
                                             val canvasHpx = with(density) { canvasHeight.toPx() }
-                                            updateLayer(layer.copy(
-                                                x = (layer.x + dragAmount.x / canvasWpx).coerceIn(0f, 1f - layer.width),
-                                                y = (layer.y + dragAmount.y / canvasHpx).coerceIn(0f, 1f - layer.height)
+                                            val current = layers.firstOrNull { it.id == layer.id } ?: return@detectDragGestures
+                                            updateLayer(current.copy(
+                                                x = (current.x + dragAmount.x / canvasWpx).coerceIn(0f, 1f - current.width),
+                                                y = (current.y + dragAmount.y / canvasHpx).coerceIn(0f, 1f - current.height)
                                             ))
                                             selectedId = layer.id
                                         }

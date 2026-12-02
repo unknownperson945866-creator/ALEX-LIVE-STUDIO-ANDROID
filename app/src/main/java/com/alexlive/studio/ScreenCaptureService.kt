@@ -132,6 +132,14 @@ class ScreenCaptureService : Service(), ConnectChecker {
     }
 
     private fun startCapture(intent: Intent) {
+        // Android 14+ treats each MediaProjection permission result as a one-use token.
+        // A repeated START intent must never call getMediaProjection() a second time.
+        if (projection != null || StreamEngineBridge.status.value.captureActive) {
+            StreamEngineBridge.update(StreamEngineBridge.status.value.copy(
+                message = "Screen capture is already active. Reusing the existing session."
+            ))
+            return
+        }
         if (!prepared) {
             StreamEngineBridge.update(StreamEngineStatus(message = "Media engine is not ready."))
             stopSelf()

@@ -12,6 +12,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -72,8 +73,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -84,11 +88,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-internal val AppBackground = Color(0xFF090B10)
-internal val Panel = Color(0xFF151923)
-internal val PanelAlt = Color(0xFF1D2330)
-internal val Accent = Color(0xFFE53945)
-internal val TextMuted = Color(0xFF9AA4B5)
+internal val AppBackground = Color(0xFF090707)
+internal val Panel = Color(0xFF151212)
+internal val PanelAlt = Color(0xFF241619)
+internal val Accent = Color(0xFFE31837)
+internal val TextMuted = Color(0xFF91888B)
 internal val Green = Color(0xFF39C98A)
 
 private data class PageItem(val id: String, val title: String, val icon: ImageVector)
@@ -96,13 +100,16 @@ private data class PageItem(val id: String, val title: String, val icon: ImageVe
 private val pages = listOf(
     PageItem("home", "Dashboard", Icons.Default.Home),
     PageItem("studio", "Studio", Icons.Default.Videocam),
-    PageItem("scenes", "Scenes", Icons.Default.Layers),
-    PageItem("audio", "Audio", Icons.Default.Mic),
+    PageItem("scenes", "Scenes & Overlays", Icons.Default.Layers),
+    PageItem("audio", "Audio Mixer", Icons.Default.Mic),
     PageItem("chat", "Live Chat", Icons.Default.Chat),
-    PageItem("overlays", "Overlays", Icons.Default.Tune),
     PageItem("recordings", "Recordings", Icons.Default.VideoLibrary),
     PageItem("destinations", "Destinations", Icons.Default.PlayArrow),
-    PageItem("settings", "Settings", Icons.Default.Settings)
+    PageItem("settings", "Stream Settings", Icons.Default.Settings),
+    PageItem("ai", "AI Tools", Icons.Default.Tune),
+    PageItem("avatars", "Avatars", Icons.Default.Videocam),
+    PageItem("admin", "Admin Console", Icons.Default.Settings),
+    PageItem("diagnostics", "Diagnostics", Icons.Default.CheckCircle)
 )
 
 class MainActivity : ComponentActivity() {
@@ -174,23 +181,34 @@ private fun AlexLiveApp(
     onStartCapture: () -> Unit,
     onStopCapture: () -> Unit
 ) {
+    val engineStatus by StreamEngineBridge.status.collectAsState()
+    val actualCaptureActive = engineStatus.captureActive
+    val actualCaptureMessage = if (engineStatus.ready || engineStatus.captureActive) engineStatus.message else captureMessage
     var selectedPage by remember { mutableStateOf("home") }
     val wideLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
+    val mobileItems = listOf("home", "studio", "scenes", "audio", "more")
+    val morePages = listOf("chat", "recordings", "destinations", "settings", "ai", "avatars", "admin", "diagnostics", "overlays")
 
     Scaffold(
         containerColor = AppBackground,
         bottomBar = {
             if (!wideLayout) {
-                NavigationBar(containerColor = Panel) {
-                    val mobileItems = listOf("home", "studio", "scenes", "audio", "more")
+                NavigationBar(containerColor = Color(0xFF100809), contentColor = Color.White) {
                     mobileItems.forEach { id ->
                         val item = pages.firstOrNull { it.id == id }
-                        val isSelected = if (id == "more") selectedPage in listOf("chat", "overlays", "recordings", "destinations", "settings") else selectedPage == id
+                        val selected = if (id == "more") selectedPage in morePages else selectedPage == id
                         NavigationBarItem(
-                            selected = isSelected,
+                            selected = selected,
                             onClick = { selectedPage = if (id == "more") "more" else id },
                             icon = { Icon(if (item == null) Icons.Default.MoreHoriz else item.icon, contentDescription = null) },
-                            label = { Text(item?.title ?: "More", fontSize = 10.sp) }
+                            label = { Text(item?.title ?: "More", fontSize = 10.sp) },
+                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color.White,
+                                selectedTextColor = Color.White,
+                                indicatorColor = Color(0xFF3A101B),
+                                unselectedIconColor = TextMuted,
+                                unselectedTextColor = TextMuted
+                            )
                         )
                     }
                 }
@@ -199,30 +217,102 @@ private fun AlexLiveApp(
     ) { innerPadding ->
         Row(Modifier.fillMaxSize().padding(innerPadding)) {
             if (wideLayout) {
-                NavigationRail(containerColor = Panel) {
-                    pages.forEach { item ->
-                        NavigationRailItem(
-                            selected = selectedPage == item.id,
-                            onClick = { selectedPage = item.id },
-                            icon = { Icon(item.icon, contentDescription = null) },
-                            label = { Text(item.title, fontSize = 10.sp) },
-                            alwaysShowLabel = true
-                        )
+                Column(
+                    Modifier.width(204.dp).fillMaxSize()
+                        .background(Color(0xFF100809))
+                        .padding(horizontal = 12.dp, vertical = 15.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(Modifier.size(40.dp).background(Accent, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Videocam, contentDescription = null, tint = Color.White)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("ALEX LIVE", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                            Text("STUDIO 2.0", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                        }
                     }
+                    Text("WORKSPACE", Modifier.padding(start = 9.dp, top = 15.dp, bottom = 3.dp), color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        pages.forEach { item ->
+                            val selected = selectedPage == item.id
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .background(if (selected) Color(0xFF310B14) else Color.Transparent, RoundedCornerShape(11.dp))
+                                    .clickable { selectedPage = item.id }
+                                    .padding(horizontal = 11.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(11.dp)
+                            ) {
+                                Icon(item.icon, contentDescription = null, tint = if (selected) Color.White else TextMuted, modifier = Modifier.size(18.dp))
+                                Text(item.title, color = if (selected) Color.White else TextMuted, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                if (selected) {
+                                    Spacer(Modifier.weight(1f))
+                                    Box(Modifier.size(6.dp).background(Accent, CircleShape))
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).background(if (actualCaptureActive) Green else TextMuted, CircleShape))
+                        Spacer(Modifier.width(7.dp))
+                        Text(if (actualCaptureActive) "CAPTURE ACTIVE" else "ENGINE STANDBY", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("ANDROID • BUILD 2.0", Modifier.padding(start = 7.dp), color = TextMuted, fontSize = 8.sp)
                 }
             }
-            Box(Modifier.weight(1f).fillMaxSize()) {
-                when (selectedPage) {
-                    "home" -> DashboardPage(isCapturing, captureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
-                    "studio" -> ObsStudioWorkspacePage(isCapturing, captureMessage, onStartCapture, onStopCapture, onOpenScenes = { selectedPage = "scenes" }, onOpenDestinations = { selectedPage = "destinations" })
-                    "scenes" -> VisualSceneEditorPage()
-                    "audio" -> AudioMixerPage()
-                    "chat" -> ChatPage()
-                    "overlays" -> OverlaysPage()
-                    "recordings" -> RecordingsPage()
-                    "destinations" -> DestinationsPage()
-                    "settings" -> SettingsPage()
-                    else -> MorePage(onNavigate = { selectedPage = it })
+            Column(Modifier.weight(1f).fillMaxSize().background(AppBackground)) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFF100809)).padding(horizontal = 17.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(pages.firstOrNull { it.id == selectedPage }?.title ?: "Workspace", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("LIVE PRODUCTION WORKSPACE", color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(7.dp).background(if (actualCaptureActive) Green else TextMuted, CircleShape))
+                        Text(if (actualCaptureActive) "CAPTURING" else "STANDBY", color = if (actualCaptureActive) Green else TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Box(Modifier.fillMaxSize()) {
+                    // Keep the capture workspace mounted while navigating. Recreating its
+                    // TextureView can invalidate the active Android MediaProjection preview.
+                    ObsStudioWorkspacePage(
+                        actualCaptureActive, actualCaptureMessage, onStartCapture, onStopCapture,
+                        onOpenScenes = { selectedPage = "scenes" },
+                        onOpenDestinations = { selectedPage = "destinations" },
+                        modifier = Modifier.fillMaxSize()
+                            .alpha(if (selectedPage == "studio") 1f else 0f)
+                            .zIndex(if (selectedPage == "studio") 1f else -1f)
+                    )
+                    if (selectedPage != "studio") {
+                        androidx.compose.animation.Crossfade(
+                            targetState = selectedPage,
+                            label = "alex-page-transition"
+                        ) { page ->
+                            when (page) {
+                                "home" -> DashboardPage(actualCaptureActive, actualCaptureMessage, onStartCapture, onStopCapture, onNavigate = { selectedPage = it })
+                                "scenes" -> VisualSceneEditorPage()
+                                "audio" -> AudioMixerPage()
+                                "chat" -> ChatPage()
+                                "overlays" -> OverlaysPage()
+                                "recordings" -> RecordingsPage()
+                                "destinations" -> DestinationsPage()
+                                "settings" -> SettingsPage()
+                                "ai" -> AiToolsPage()
+                                "avatars" -> AvatarsPage()
+                                "admin" -> AdminConsolePage()
+                                "diagnostics" -> DiagnosticsPage()
+                                "overlays" -> OverlaysPage()
+                                else -> MorePage(onNavigate = { selectedPage = it })
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -232,15 +322,35 @@ private fun AlexLiveApp(
 @Composable
 internal fun PageFrame(title: String, subtitle: String, content: @Composable () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().background(AppBackground).verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF19090D), AppBackground, AppBackground)))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
-            Text(subtitle, color = TextMuted, fontSize = 13.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                when (title) {
+                    "ALEX LIVE STUDIO" -> "CONTROL CENTER"
+                    "Scenes & Overlays" -> "WORKSPACE / EDITOR"
+                    "Audio Mixer" -> "STAGE 4 — CORE"
+                    "Live Chat" -> "COMMUNITY"
+                    "Recordings" -> "MEDIA LIBRARY"
+                    "Destinations" -> "STREAM OUTPUT"
+                    "Settings" -> "CONFIGURATION"
+                    "AI Tools" -> "STAGE 8"
+                    "Avatars" -> "STAGE 6"
+                    "Admin Console" -> "ADMINISTRATION"
+                    "Diagnostics" -> "SYSTEM HEALTH"
+                    else -> "ALEX LIVE STUDIO 2.0"
+                }.uppercase(),
+                color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.2.sp
+            )
+            Text(title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
         }
         content()
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -252,15 +362,28 @@ private fun DashboardPage(
     onStopCapture: () -> Unit,
     onNavigate: (String) -> Unit
 ) {
-    PageFrame("ALEX LIVE STUDIO", "Your complete streaming workspace.") {
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(9.dp).background(if (isCapturing) Green else TextMuted, CircleShape))
-                    Text(if (isCapturing) "SCREEN CAPTURE ACTIVE" else "STUDIO OFFLINE", color = if (isCapturing) Green else TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    PageFrame("ALEX LIVE STUDIO", "Production control center") {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("CAPTURE ENGINE", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Text(
+                            if (isCapturing) "Screen capture active" else "Ready to set up",
+                            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(
+                        Modifier.size(11.dp).background(if (isCapturing) Green else TextMuted, CircleShape)
+                    )
                 }
-                Text("Ready when you are.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(captureMessage, color = TextMuted, fontSize = 13.sp)
+                Text(captureMessage, color = TextMuted, fontSize = 12.sp)
                 Button(
                     onClick = if (isCapturing) onStopCapture else onStartCapture,
                     modifier = Modifier.fillMaxWidth(),
@@ -268,23 +391,50 @@ private fun DashboardPage(
                     shape = RoundedCornerShape(13.dp)
                 ) {
                     Icon(if (isCapturing) Icons.Default.CheckCircle else Icons.Default.Monitor, contentDescription = null)
-                    Text(if (isCapturing) "  STOP SCREEN CAPTURE" else "  START SCREEN CAPTURE", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (isCapturing) "  STOP SCREEN CAPTURE" else "  SET UP SCREEN CAPTURE",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-                Text("Screen capture works on this device. Live streaming and recording engines are still under development.", color = TextMuted, fontSize = 11.sp)
+                Text(
+                    "Capture status only. This does not mean a live stream is connected.",
+                    color = TextMuted, fontSize = 10.sp
+                )
             }
         }
-        Text("WORKSPACE", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+
+        Text("QUICK ACCESS", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
         val shortcuts = listOf(
-            Triple("Studio", "Preview and screen sharing", "studio"),
-            Triple("Scenes", "Arrange your stream layout", "scenes"),
-            Triple("Audio", "Microphone and mixer controls", "audio"),
-            Triple("Overlays", "Titles, alerts and graphics", "overlays"),
-            Triple("Destinations", "YouTube and custom RTMP setup", "destinations"),
-            Triple("Settings", "App preferences", "settings")
+            Triple("Studio", "Open the production workspace", "studio"),
+            Triple("Scenes & Overlays", "Edit and arrange scene layers", "scenes"),
+            Triple("Audio Mixer", "Microphone and supported playback controls", "audio"),
+            Triple("Destinations", "Configure YouTube or custom RTMP", "destinations")
         )
         shortcuts.forEach { (title, description, route) ->
             ClickableRow(title, description, Icons.Default.Tune) { onNavigate(route) }
         }
+
+        Text("SYSTEM CHECK", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Android screen capture", color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                    Text(if (isCapturing) "ACTIVE" else "NOT STARTED", color = if (isCapturing) Green else TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Live platform connection", color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                    Text("NOT VERIFIED", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Camera / overlay output", color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                    Text("IN DEVELOPMENT", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        InfoCard(
+            "Dashboard verification",
+            "This page reports the capture state exposed by the app. Encoder, destination, camera and overlay output must be verified in their own pages and on-device tests."
+        )
     }
 }
 
@@ -469,7 +619,11 @@ private fun AudioMixerPage() {
     }
 
     LaunchedEffect(engine.captureActive) {
-        if (engine.captureActive) micTesting = false
+        if (engine.captureActive) {
+            micTesting = false
+            StreamEngineBridge.setMicrophoneVolume(if (micMuted) 0f else micFader)
+            StreamEngineBridge.setSystemVolume(if (systemMuted) 0f else systemFader)
+        }
     }
 
     LaunchedEffect(micTesting) {
@@ -569,7 +723,7 @@ private fun AudioMixerPage() {
             Row(Modifier.fillMaxWidth().background(if (selectedAudioMode == mode) PanelAlt else Panel, RoundedCornerShape(12.dp)).clickable { selectedAudioMode = mode }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(mode, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text(when (mode) { "Software mode" -> "Uses the device microphone test path."; "External mixer" -> "For a separate physical audio interface or mixer."; else -> "System playback capture is device/app dependent and not connected yet." }, color = TextMuted, fontSize = 10.sp)
+                    Text(when (mode) { "Software mode" -> "Uses the built-in encoder mixer for microphone and supported Android playback audio."; "External mixer" -> "External audio-interface routing is not implemented yet."; else -> "A separate loopback routing mode is not implemented yet." }, color = TextMuted, fontSize = 10.sp)
                 }
                 if (selectedAudioMode == mode) Text("SELECTED", color = Green, fontSize = 9.sp)
             }
@@ -578,7 +732,7 @@ private fun AudioMixerPage() {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Microphone", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Live level test above • fader is a setup control only", color = TextMuted, fontSize = 10.sp) }
+                    Column(Modifier.weight(1f)) { Text("Microphone", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Live level test above • fader controls encoder input", color = TextMuted, fontSize = 10.sp) }
                     Switch(checked = !micMuted, onCheckedChange = { enabled -> micMuted = !enabled; StreamEngineBridge.setMicrophoneVolume(if (enabled) micFader else 0f) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mic level", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("${(micFader * 100).toInt()}%", color = Accent, fontSize = 10.sp) }
@@ -588,7 +742,7 @@ private fun AudioMixerPage() {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("System / game audio", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Not connected • Android playback capture required", color = TextMuted, fontSize = 10.sp) }
+                    Column(Modifier.weight(1f)) { Text("System / game audio", color = Color.White, fontWeight = FontWeight.SemiBold); Text("Supported Android playback capture • app policy dependent", color = TextMuted, fontSize = 10.sp) }
                     Switch(checked = !systemMuted, onCheckedChange = { enabled -> systemMuted = !enabled; StreamEngineBridge.setSystemVolume(if (enabled) systemFader else 0f) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("System level", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Text("${(systemFader * 100).toInt()}%", color = Accent, fontSize = 10.sp) }
@@ -597,7 +751,7 @@ private fun AudioMixerPage() {
             }
         }
         InfoCard("Discord / voice chat", "Android normally grants microphone access to one app at a time. A separate Discord app and this studio cannot be assumed to share the mic. External mixer routing or supported device-specific capture needs separate testing.")
-        InfoCard("Privacy", "No microphone audio is recorded or uploaded by the level test. Stream routing is not active in this build.")
+        InfoCard("Privacy", "The microphone level test does not record or upload audio. Encoder audio mixing becomes active during screen capture; supported playback audio depends on Android and the source app's capture policy. Dedicated Discord routing is not implemented.")
     }
 }
 
@@ -723,9 +877,97 @@ private fun SettingsPage() {
 }
 
 @Composable
+private fun AiToolsPage() {
+    PageFrame("AI Tools", "Creative assistance workspace • visual design preview") {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("AI", color = Accent, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Text("ASSISTANT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    Text("Studio helper workspace", color = TextMuted, fontSize = 10.sp)
+                }
+            }
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("CC", color = Accent, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Text("CAPTIONS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    Text("Caption design workspace", color = TextMuted, fontSize = 10.sp)
+                }
+            }
+        }
+        InfoCard("Smart titles", "A dedicated layout for stream title and description suggestions.")
+        InfoCard("Voice & cleanup", "A future workspace for supported voice enhancement and noise cleanup.")
+        InfoCard("Highlights", "A future workspace for reviewing and organizing stream highlights.")
+        InfoCard("Design status", "This is the first visual structure pass. AI processing and external services are not connected.")
+    }
+}
+
+@Composable
+private fun AvatarsPage() {
+    PageFrame("Avatars", "Avatar library and scene placement workspace") {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(92.dp).background(Color(0xFF30202A), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Videocam, contentDescription = null, tint = Accent, modifier = Modifier.size(42.dp))
+                }
+                Text("AVATAR PREVIEW", color = Color.White, fontWeight = FontWeight.Black)
+                Text("Your selected avatar will appear here", color = TextMuted, fontSize = 11.sp)
+            }
+        }
+        Text("AVATAR LIBRARY", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        InfoCard("My avatars", "A library area for imported and saved avatar assets.")
+        InfoCard("Placement", "Position, scale and visibility controls will be arranged here.")
+        InfoCard("Scene integration", "Avatar-to-scene rendering is not connected in this design pass.")
+    }
+}
+
+@Composable
+private fun AdminConsolePage() {
+    PageFrame("Admin Console", "App health and workspace administration") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(13.dp)) {
+                    Text("APP", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("2.0", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Text("Design workspace", color = TextMuted, fontSize = 9.sp)
+                }
+            }
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(13.dp)) {
+                    Text("ENGINE", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("STATUS", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text("Live status shown in Studio", color = TextMuted, fontSize = 9.sp)
+                }
+            }
+        }
+        InfoCard("Permissions", "A central place for reviewing camera, microphone and screen-capture permission states.")
+        InfoCard("Storage", "A future overview for recordings and local app storage.")
+        InfoCard("Configuration", "A future workspace for app preferences, backups and diagnostics.")
+    }
+}
+
+@Composable
+private fun DiagnosticsPage() {
+    val engine by StreamEngineBridge.status.collectAsState()
+    PageFrame("Diagnostics", "System overview and troubleshooting workspace") {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("MEDIA ENGINE", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text(if (engine.ready) "READY" else "STANDBY", color = if (engine.ready) Green else TextMuted, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Text(engine.message, color = TextMuted, fontSize = 11.sp)
+            }
+        }
+        InfoCard("Capture test", "A dedicated guided test area for screen-capture permission and preview checks.")
+        InfoCard("Audio test", "A dedicated guided test area for microphone and supported playback input checks.")
+        InfoCard("Network & encoder", "A future workspace for connection, bitrate, frame-rate and encoder diagnostics.")
+        InfoCard("Logs", "A future area for collecting app and service error details.")
+    }
+}
+
+@Composable
 private fun MorePage(onNavigate: (String) -> Unit) {
     PageFrame("More tools", "Additional studio pages.") {
-        pages.filter { it.id in listOf("chat", "overlays", "recordings", "destinations", "settings") }.forEach { item ->
+        pages.filter { it.id !in listOf("home", "studio", "scenes", "audio") }.forEach { item ->
             ClickableRow(item.title, "Open ${item.title.lowercase()}", item.icon) { onNavigate(item.id) }
         }
     }
