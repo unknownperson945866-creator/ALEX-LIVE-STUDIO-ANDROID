@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -112,6 +113,7 @@ internal object SceneDocStoreV3 {
 internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (List<String>)->Unit, onActive: (String)->Unit) {
     val ctx= LocalContext.current
     val density=LocalDensity.current
+    val importScope=rememberCoroutineScope()
     SceneRepositoryV3.initialize(ctx, names)
     val repositoryState by SceneRepositoryV3.state.collectAsState()
     val docs = repositoryState.documents
@@ -191,9 +193,10 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
     var importLabel by remember { mutableStateOf("Media") }
     val mediaPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            mediaError = ""
-            runCatching { SceneMediaStoreV3.import(ctx, uri) }
-                .onSuccess { imported ->
+            mediaError = "Importing media…"
+            importScope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { SceneMediaStoreV3.import(ctx, uri) } }
+                result.onSuccess { imported ->
                     val isVisual = imported.type == "Image" || imported.type == "GIF" || imported.type == "Video"
                     addLayer(SceneLayerV3(
                         name="${imported.type} layer", type=imported.type, uri=imported.uri,
@@ -201,8 +204,9 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                         height=if(imported.type=="Video") .62f else .4f,
                         visible=isVisual, durationMs=imported.durationMs
                     ))
-                }
-                .onFailure { mediaError = "Import failed: ${it.message ?: "unknown error"}" }
+                    mediaError = ""
+                }.onFailure { mediaError = "Import failed: ${it.message ?: "unknown error"}" }
+            }
         }
     }
     LaunchedEffect(timelinePlaying) {
@@ -305,8 +309,8 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                 TextButton(onClick={timelineZoom=(timelineZoom*1.2f).coerceAtMost(3f)}){Text("+")}
                 TextButton(enabled=selected!=null,onClick={
                     selected?.let { clip ->
-                        val splitAt=(timelinePositionMs-clip.startMs).coerceIn(1L,clip.durationMs-1L)
                         if (clip.durationMs>2L) {
+                            val splitAt=(timelinePositionMs-clip.startMs).coerceIn(1L,clip.durationMs-1L)
                             val first=clip.copy(durationMs=splitAt)
                             val second=clip.copy(id=UUID.randomUUID().toString(),name=clip.name+" B",startMs=clip.startMs+splitAt,durationMs=clip.durationMs-splitAt,sourceStartMs=clip.sourceStartMs+splitAt)
                             save(docs.map { d -> if(d.id==activeId)d.copy(layers=d.layers.flatMap { if(it.id==clip.id) listOf(first,second) else listOf(it) }) else d })
