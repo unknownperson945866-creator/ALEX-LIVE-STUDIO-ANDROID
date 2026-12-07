@@ -339,7 +339,10 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                                             if(shift!=0L) save(docs.map{d->if(d.id==activeId)d.copy(layers=d.layers.map{if(it.id==clip.id)it.copy(startMs=(clip.startMs+shift).coerceAtLeast(0L))else it})else d})
                                         },onDrag={change,drag->change.consume();dx+=drag.x})
                                     },contentAlignment=Alignment.CenterStart) {
-                                    Text(clip.name+"  ${clip.durationMs/1000}s",color=Color.White,fontSize=8.sp,maxLines=1)
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        SceneClipThumbnailV3(clip)
+                                        Text(clip.name+"  ${clip.durationMs/1000}s",color=Color.White,fontSize=8.sp,maxLines=1)
+                                    }
                                     Box(Modifier.align(Alignment.CenterStart).width(12.dp).fillMaxHeight().pointerInput(clip.id,timelineZoom) {
                                         var dx=0f
                                         detectDragGestures(onDragStart={SceneRepositoryV3.selectLayer(clip.id);dx=0f},onDragEnd={
@@ -373,5 +376,36 @@ private fun SceneSlider(label:String,value:Float,range:ClosedFloatingPointRange<
     Column {
         Row { Text(label,color=EM,fontSize=8.sp,modifier=Modifier.weight(1f));Text(if(label=="Rotation")"${value.toInt()}°" else "${(value*100).toInt()}%",color=ET,fontSize=8.sp) }
         Slider(value=value.coerceIn(range.start,range.endInclusive),onValueChange=onChange,valueRange=range)
+    }
+}
+
+
+@Composable
+private fun SceneClipThumbnailV3(layer: SceneLayerV3) {
+    val context = LocalContext.current
+    val bitmap by produceState<Bitmap?>(null, layer.uri, layer.type) {
+        value = if (layer.uri != null && layer.type in setOf("Image","GIF","Video")) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = Uri.parse(layer.uri)
+                    if (layer.type == "Video" && uri.scheme == "file") {
+                        val retriever = android.media.MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(uri.path)
+                            retriever.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        } finally {
+                            retriever.release()
+                        }
+                    } else {
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    }
+                }.getOrNull()
+            }
+        } else null
+    }
+    if (bitmap != null) {
+        Image(bitmap!!.asImageBitmap(), contentDescription=null, modifier=Modifier.padding(horizontal=3.dp).size(25.dp,19.dp), contentScale=ContentScale.Crop)
+    } else {
+        Text(if(layer.type=="Audio")"♫" else if(layer.type=="Video")"▶" else "▧",color=Color.White,fontSize=10.sp,modifier=Modifier.padding(horizontal=5.dp))
     }
 }
