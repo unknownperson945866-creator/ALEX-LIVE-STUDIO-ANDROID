@@ -15,25 +15,29 @@ internal object SceneMediaStoreV3 {
         val displayName = resolver.query(source, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
-        val mime = resolver.getType(source).orEmpty()
-        val fromName = displayName?.substringAfterLast('.', "")?.lowercase().orEmpty()
-        val extension = fromName.takeIf { it.matches(Regex("[a-z0-9]{1,8}")) }
+        val mime = resolver.getType(source).orEmpty().lowercase()
+        val extensionFromName = displayName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+        val extension = extensionFromName.takeIf { it.matches(Regex("[a-z0-9]{1,8}")) }
             ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase()
-            ?: "img"
+            ?: error("Cannot determine the selected file format")
+        val mediaType = when {
+            mime.startsWith("video/") || extension in setOf("mp4","m4v","mkv","webm","mov","3gp") -> "Video"
+            mime.startsWith("audio/") || extension in setOf("mp3","m4a","aac","wav","ogg","flac","opus") -> "Audio"
+            mime == "image/gif" || extension == "gif" -> "GIF"
+            mime.startsWith("image/") || extension in setOf("png","jpg","jpeg","webp","bmp","heic","heif") -> "Image"
+            else -> error("Unsupported media type: ${mime.ifBlank { extension }}")
+        }
         val folder = File(context.filesDir, "scene_media")
         if (!folder.exists() && !folder.mkdirs()) error("Cannot create app media folder")
         val destination = File(folder, "${UUID.randomUUID()}.$extension")
         try {
-            val input = resolver.openInputStream(source) ?: error("Android could not open the selected image")
+            val input = resolver.openInputStream(source) ?: error("Android could not open the selected file")
             input.use { stream -> destination.outputStream().use { output -> stream.copyTo(output) } }
-            check(destination.isFile && destination.length() > 0L) { "Selected image was empty" }
-            return ManagedSceneMedia(
-                Uri.fromFile(destination).toString(),
-                if (extension == "gif" || mime.equals("image/gif", true)) "GIF" else "Image"
-            )
+            check(destination.isFile && destination.length() > 0L) { "Selected file was empty" }
+            return ManagedSceneMedia(Uri.fromFile(destination).toString(), mediaType)
         } catch (error: Exception) {
             destination.delete()
-            throw IllegalStateException(error.message ?: "Image import failed", error)
+            throw IllegalStateException(error.message ?: "Media import failed", error)
         }
     }
 
