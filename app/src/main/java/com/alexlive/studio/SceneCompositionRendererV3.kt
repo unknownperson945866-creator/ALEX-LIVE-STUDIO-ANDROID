@@ -36,7 +36,10 @@ internal fun SceneCompositionRendererV3(
     zoom: Float = 1f,
     onLayerSelected: (String) -> Unit = {},
     onLayerPreview: ((SceneLayerV3) -> Unit)? = null,
-    onLayerGestureFinished: ((SceneLayerV3, SceneLayerV3) -> Unit)? = null
+    onLayerGestureFinished: ((SceneLayerV3, SceneLayerV3) -> Unit)? = null,
+    timelinePositionMs: Long = 0L,
+    isPlaying: Boolean = false,
+    seekToken: Long = 0L
 ) {
     val context = LocalContext.current
     BoxWithConstraints(modifier.background(Color(document.background))) {
@@ -102,6 +105,16 @@ internal fun SceneCompositionRendererV3(
                     contentAlignment=Alignment.Center
                 ) {
                     when {
+                        layer.type == "Video" && layer.uri != null -> Media3ScenePlayerV3(
+                            uri=layer.uri, type=layer.type, modifier=Modifier.fillMaxSize(),
+                            startMs=layer.startMs, durationMs=layer.durationMs,
+                            timelinePositionMs=timelinePositionMs, isPlaying=isPlaying, seekToken=seekToken
+                        )
+                        layer.type == "Audio" && layer.uri != null -> Media3ScenePlayerV3(
+                            uri=layer.uri, type=layer.type, modifier=Modifier.size(1.dp),
+                            startMs=layer.startMs, durationMs=layer.durationMs,
+                            timelinePositionMs=timelinePositionMs, isPlaying=isPlaying, seekToken=seekToken
+                        )
                         bitmap!=null -> Image(bitmap!!.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
                         layer.type=="Text" -> Text(layer.text,color=Color(0xFFF4F0FF),fontSize=18.sp)
                         layer.type=="Image" || layer.type=="GIF" -> Text("MISSING IMAGE",color=Color(0xFFFF8A80),fontSize=9.sp)
