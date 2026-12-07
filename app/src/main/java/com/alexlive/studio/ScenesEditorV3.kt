@@ -327,6 +327,7 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                             Box(Modifier.width(timelineContentWidth).height(25.dp)) {
                                 Box(Modifier.offset(x=(clip.startMs/1000f*pixelsPerSecond).dp).width((clip.durationMs/1000f*pixelsPerSecond).coerceAtLeast(28f).dp).fillMaxHeight()
                                     .background(if(clip.id==selectedId)EA else if(clip.type=="Audio")Color(0xFF286C59) else Color(0xFF51446E),RoundedCornerShape(5.dp))
+                                    .clickable { SceneRepositoryV3.selectLayer(clip.id) }
                                     .pointerInput(clip.id,timelineZoom) {
                                         var dx=0f
                                         detectDragGestures(onDragStart={SceneRepositoryV3.selectLayer(clip.id);dx=0f},onDragEnd={
