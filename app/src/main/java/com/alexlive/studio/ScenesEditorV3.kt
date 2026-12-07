@@ -63,6 +63,7 @@ private data class SceneDocV3(
     val background: Long = 0xFF080710, val aspect: String = "16:9",
     val layers: List<SceneLayerV3> = emptyList()
 )
+private data class EditorSnapshotV3(val docs: List<SceneDocV3>, val activeId: String, val selectedId: String)
 
 private object SceneDocStoreV3 {
     private const val PREF = "alex_scene_editor_v3"
@@ -117,13 +118,42 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
     var textDialog by remember { mutableStateOf(false) }
     var mediaError by remember { mutableStateOf("") }
     var zoom by remember { mutableFloatStateOf(1f) }
-    var undo by remember { mutableStateOf<List<List<SceneDocV3>>>(emptyList()) }
+    var undo by remember { mutableStateOf<List<EditorSnapshotV3>>(emptyList()) }
+    var redo by remember { mutableStateOf<List<EditorSnapshotV3>>(emptyList()) }
     val doc=docs.firstOrNull { it.id==activeId } ?: docs.first()
     val selected=doc.layers.firstOrNull { it.id==selectedId }
 
     fun save(next: List<SceneDocV3>) {
-        undo=(undo+listOf(docs)).takeLast(25); docs=next; SceneDocStoreV3.save(ctx,next)
-        onNames(next.map { it.name }); next.firstOrNull { it.id==activeId }?.let { onActive(it.name) }
+        undo = (undo + EditorSnapshotV3(docs, activeId, selectedId)).takeLast(40)
+        redo = emptyList()
+        docs = next
+        SceneDocStoreV3.save(ctx, next)
+        onNames(next.map { it.name })
+        next.firstOrNull { it.id == activeId }?.let { onActive(it.name) }
+    }
+    fun restore(snapshot: EditorSnapshotV3) {
+        docs = snapshot.docs
+        activeId = snapshot.activeId.takeIf { id -> snapshot.docs.any { it.id == id } } ?: snapshot.docs.first().id
+        selectedId = snapshot.selectedId.takeIf { id -> snapshot.docs.any { d -> d.id == activeId && d.layers.any { it.id == id } } }.orEmpty()
+        SceneDocStoreV3.save(ctx, docs)
+        onNames(docs.map { it.name })
+        docs.firstOrNull { it.id == activeId }?.let { onActive(it.name) }
+    }
+    fun undoOnce() {
+        if (undo.isNotEmpty()) {
+            redo = (redo + EditorSnapshotV3(docs, activeId, selectedId)).takeLast(40)
+            val target = undo.last()
+            undo = undo.dropLast(1)
+            restore(target)
+        }
+    }
+    fun redoOnce() {
+        if (redo.isNotEmpty()) {
+            undo = (undo + EditorSnapshotV3(docs, activeId, selectedId)).takeLast(40)
+            val target = redo.last()
+            redo = redo.dropLast(1)
+            restore(target)
+        }
     }
     fun editLayer(layer: SceneLayerV3) {
         save(docs.map { d -> if(d.id==activeId) d.copy(layers=d.layers.map { if(it.id==layer.id) layer else it }) else d })
@@ -149,7 +179,8 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
             Text("• ${doc.layers.size} layers",color=EM,fontSize=9.sp)
             if (mediaError.isNotBlank()) Text(mediaError,color=Color(0xFFFF8A80),fontSize=8.sp,maxLines=2)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick={if(undo.isNotEmpty()){docs=undo.last();undo=undo.dropLast(1);SceneDocStoreV3.save(ctx,docs)}} ,enabled=undo.isNotEmpty()){Text("Undo")}
+            TextButton(onClick={undoOnce()},enabled=undo.isNotEmpty()){Text("Undo")}
+            TextButton(onClick={redoOnce()},enabled=redo.isNotEmpty()){Text("Redo")}
             FilledTonalButton(onClick={textDialog=true}){Text("+ Text",fontSize=9.sp)}
             FilledTonalButton(onClick={imagePicker.launch(arrayOf("image/*"))}){Text("+ Image / GIF",fontSize=9.sp)}
         }
@@ -165,9 +196,15 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                     }
                 }
                 OutlinedTextField(newName,{newName=it},label={Text("Scene name")},singleLine=true)
-                TextButton(onClick={if(newName.isNotBlank()){val d=SceneDocV3(UUID.randomUUID().toString(),newName.trim());save(docs+d);activeId=d.id;newName=""}}){Text("+ Add scene")}
-                TextButton(onClick={val d=doc.copy(id=UUID.randomUUID().toString(),name=doc.name+" Copy");save(docs+d);activeId=d.id}){Text("Duplicate")}
-                TextButton(enabled=docs.size>1,onClick={val rest=docs.filterNot{it.id==activeId};save(rest);activeId=rest.first().id}){Text("Delete scene",color=Color(0xFFFF647C))}
+                TextButton(onClick={if(newName.isNotBlank()){val d=SceneDocV3(UUID.randomUUID().toString(),newName.trim());save(docs+d);activeId=d.id;onActive(d.name);newName=""}}){Text("+ Add scene")}
+                TextButton(onClick={if(newName.isNotBlank()){val renamed=docs.map{if(it.id==activeId)it.copy(name=newName.trim())else it};save(renamed);onActive(newName.trim());newName=""}}){Text("Rename selected")}
+                TextButton(onClick={val d=doc.copy(id=UUID.randomUUID().toString(),name=doc.name+" Copy",layers=doc.layers.map{it.copy(id=UUID.randomUUID().toString())});save(docs+d);activeId=d.id;selectedId=d.layers.lastOrNull()?.id.orEmpty();onActive(d.name)}){Text("Duplicate")}
+                Row {
+                    val sceneIndex = docs.indexOfFirst { it.id == activeId }
+                    TextButton(enabled=sceneIndex>0,onClick={val i=docs.indexOfFirst{it.id==activeId};val reordered=docs.toMutableList().apply{add(i-1,removeAt(i))};save(reordered)}){Text("↑")}
+                    TextButton(enabled=sceneIndex>=0 && sceneIndex<docs.lastIndex,onClick={val i=docs.indexOfFirst{it.id==activeId};val reordered=docs.toMutableList().apply{add(i+1,removeAt(i))};save(reordered)}){Text("↓")}
+                    TextButton(enabled=docs.size>1,onClick={val rest=docs.filterNot{it.id==activeId};save(rest);activeId=rest.first().id;selectedId=rest.first().layers.lastOrNull()?.id.orEmpty();onActive(rest.first().name)}){Text("Delete",color=Color(0xFFFF647C))}
+                }
             }
             Column(Modifier.weight(2.4f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(EP).padding(7.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
