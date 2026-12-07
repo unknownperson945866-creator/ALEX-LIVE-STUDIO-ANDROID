@@ -50,10 +50,18 @@ internal object SceneRepositoryV3 {
         }
     }
 
+    private fun persistSelection(activeId: String, selectedId: String) {
+        appContext?.getSharedPreferences("alex_scene_editor_v3", Context.MODE_PRIVATE)?.edit()
+            ?.putString("active_scene_id", activeId)
+            ?.putString("selected_layer_id", selectedId)
+            ?.apply()
+    }
+
     fun selectScene(sceneId: String) {
         val current = mutableState.value
         if (current.documents.none { it.id == sceneId }) return
         mutableState.value = current.copy(activeSceneId = sceneId, selectedLayerId = "")
+        persistSelection(sceneId, "")
     }
 
     fun selectSceneByName(name: String) {
@@ -65,5 +73,6 @@ internal object SceneRepositoryV3 {
         val active = current.activeScene ?: return
         val safeId = layerId.takeIf { id -> active.layers.any { it.id == id } }.orEmpty()
         mutableState.value = current.copy(selectedLayerId = safeId)
+        persistSelection(current.activeSceneId, safeId)
     }
 }
