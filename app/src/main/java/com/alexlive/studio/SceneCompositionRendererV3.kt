@@ -113,7 +113,7 @@ internal fun SceneCompositionRendererV3(
                         )
                         layer.type == "Audio" && layer.uri != null -> Media3ScenePlayerV3(
                             uri=layer.uri, type=layer.type, modifier=Modifier.size(1.dp),
-                            startMs=layer.startMs, durationMs=layer.durationMs,
+                            startMs=layer.startMs, durationMs=layer.durationMs, sourceStartMs=layer.sourceStartMs,
                             timelinePositionMs=timelinePositionMs, isPlaying=isPlaying, seekToken=seekToken
                         )
                         bitmap!=null -> Image(bitmap!!.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
