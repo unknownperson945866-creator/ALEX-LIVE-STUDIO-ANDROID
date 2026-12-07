@@ -56,7 +56,7 @@ internal data class SceneLayerV3(
     val width: Float = .38f, val height: Float = .24f,
     val rotation: Float = 0f, val opacity: Float = 1f,
     val visible: Boolean = true, val locked: Boolean = false,
-    val startMs: Long = 0L, val durationMs: Long = 15000L
+    val startMs: Long = 0L, val durationMs: Long = 15000L, val sourceStartMs: Long = 0L
 )
 internal data class SceneDocV3(
     val id: String, val name: String,
@@ -83,7 +83,7 @@ internal object SceneDocStoreV3 {
                         width=l.optDouble("w",.38).toFloat(), height=l.optDouble("h",.24).toFloat(),
                         rotation=l.optDouble("r",0.0).toFloat(), opacity=l.optDouble("o",1.0).toFloat(),
                         visible=l.optBoolean("v",true), locked=l.optBoolean("k",false),
-                        startMs=l.optLong("start",0), durationMs=l.optLong("duration",15000)
+                        startMs=l.optLong("start",0), durationMs=l.optLong("duration",15000), sourceStartMs=l.optLong("sourceStart",0)
                     )
                 }
                 SceneDocV3(o.getString("id"),o.getString("name"),o.optLong("bg",0xFF080710),o.optString("aspect","16:9"),layers)
@@ -98,7 +98,7 @@ internal object SceneDocStoreV3 {
                 put("id",l.id);put("name",l.name);put("type",l.type);put("text",l.text);put("uri",l.uri)
                 put("x",l.x.toDouble());put("y",l.y.toDouble());put("w",l.width.toDouble());put("h",l.height.toDouble())
                 put("r",l.rotation.toDouble());put("o",l.opacity.toDouble());put("v",l.visible);put("k",l.locked)
-                put("start",l.startMs);put("duration",l.durationMs)
+                put("start",l.startMs);put("duration",l.durationMs);put("sourceStart",l.sourceStartMs)
             }) }
             a.put(JSONObject().apply { put("id",d.id);put("name",d.name);put("bg",d.background);put("aspect",d.aspect);put("layers",la) })
         }
@@ -119,6 +119,10 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
     var textDialog by remember { mutableStateOf(false) }
     var mediaError by remember { mutableStateOf("") }
     var zoom by remember { mutableFloatStateOf(1f) }
+    var timelinePositionMs by remember { mutableLongStateOf(0L) }
+    var timelinePlaying by remember { mutableStateOf(false) }
+    var timelineSeekToken by remember { mutableLongStateOf(0L) }
+    var timelineZoom by remember { mutableFloatStateOf(1f) }
     var undo by remember { mutableStateOf<List<EditorSnapshotV3>>(emptyList()) }
     var redo by remember { mutableStateOf<List<EditorSnapshotV3>>(emptyList()) }
     val doc=docs.firstOrNull { it.id==activeId } ?: docs.first()
@@ -180,14 +184,29 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
         save(docs.map { if(it.id==activeId) it.copy(layers=it.layers+layer) else it })
         SceneRepositoryV3.selectLayer(layer.id)
     }
-    val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    var importLabel by remember { mutableStateOf("Media") }
+    val mediaPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             mediaError = ""
             runCatching { SceneMediaStoreV3.import(ctx, uri) }
                 .onSuccess { imported ->
-                    addLayer(SceneLayerV3(name="Image layer", type=imported.type, uri=imported.uri, width=.45f, height=.4f))
+                    val isVisual = imported.type == "Image" || imported.type == "GIF" || imported.type == "Video"
+                    addLayer(SceneLayerV3(
+                        name="${imported.type} layer", type=imported.type, uri=imported.uri,
+                        width=if(imported.type=="Video") .72f else .45f,
+                        height=if(imported.type=="Video") .62f else .4f,
+                        visible=isVisual, durationMs=imported.durationMs
+                    ))
                 }
                 .onFailure { mediaError = "Import failed: ${it.message ?: "unknown error"}" }
+        }
+    }
+    LaunchedEffect(timelinePlaying) {
+        while (timelinePlaying) {
+            kotlinx.coroutines.delay(50)
+            val endMs = docs.flatMap { it.layers }.maxOfOrNull { it.startMs + it.durationMs } ?: 0L
+            if (timelinePositionMs >= endMs) timelinePlaying = false
+            else timelinePositionMs += 50L
         }
     }
     Column(Modifier.fillMaxSize().background(EB).padding(8.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -199,7 +218,10 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
             TextButton(onClick={undoOnce()},enabled=undo.isNotEmpty()){Text("Undo")}
             TextButton(onClick={redoOnce()},enabled=redo.isNotEmpty()){Text("Redo")}
             FilledTonalButton(onClick={textDialog=true}){Text("+ Text",fontSize=9.sp)}
-            FilledTonalButton(onClick={imagePicker.launch(arrayOf("image/*"))}){Text("+ Image / GIF",fontSize=9.sp)}
+            FilledTonalButton(onClick={mediaPicker.launch(arrayOf("video/*"))}){Text("Import Video",fontSize=9.sp)}
+            FilledTonalButton(onClick={mediaPicker.launch(arrayOf("image/*"))}){Text("Import Image",fontSize=9.sp)}
+            FilledTonalButton(onClick={mediaPicker.launch(arrayOf("audio/*"))}){Text("Import Audio",fontSize=9.sp)}
+            FilledTonalButton(onClick={mediaPicker.launch(arrayOf("image/gif"))}){Text("Import GIF",fontSize=9.sp)}
         }
         Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             Column(Modifier.weight(.8f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(EP).padding(7.dp)) {
@@ -237,7 +259,10 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                     zoom = zoom,
                     onLayerSelected = { SceneRepositoryV3.selectLayer(it) },
                     onLayerPreview = { SceneRepositoryV3.previewLayer(it) },
-                    onLayerGestureFinished = { before, after -> commitLayerGesture(before, after) }
+                    onLayerGestureFinished = { before, after -> commitLayerGesture(before, after) },
+                    timelinePositionMs = timelinePositionMs,
+                    isPlaying = timelinePlaying,
+                    seekToken = timelineSeekToken
                 )
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     listOf("16:9","9:16","1:1").forEach { ratio -> FilterChip(doc.aspect==ratio,{save(docs.map{if(it.id==activeId)it.copy(aspect=ratio)else it})},label={Text(ratio,fontSize=8.sp)}) }
