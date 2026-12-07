@@ -24,6 +24,7 @@ internal fun Media3ScenePlayerV3(
     modifier: Modifier = Modifier,
     startMs: Long,
     durationMs: Long,
+    sourceStartMs: Long,
     timelinePositionMs: Long,
     isPlaying: Boolean,
     seekToken: Long
@@ -45,7 +46,7 @@ internal fun Media3ScenePlayerV3(
     DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
     val inRange = timelinePositionMs >= startMs && timelinePositionMs < startMs + durationMs
     LaunchedEffect(seekToken) {
-        exoPlayer.seekTo((timelinePositionMs - startMs).coerceAtLeast(0L))
+        exoPlayer.seekTo((sourceStartMs + timelinePositionMs - startMs).coerceAtLeast(0L))
     }
     LaunchedEffect(isPlaying, inRange) {
         exoPlayer.playWhenReady = isPlaying && inRange
