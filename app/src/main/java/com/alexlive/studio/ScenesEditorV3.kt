@@ -1,0 +1,247 @@
+package com.alexlive.studio
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+import kotlin.math.roundToInt
+
+private val EB = Color(0xFF090812)
+private val EP = Color(0xFF141222)
+private val ER = Color(0xFF25203A)
+private val EA = Color(0xFF853BFF)
+private val ET = Color(0xFFF4F0FF)
+private val EM = Color(0xFFAAA3BD)
+
+private data class SceneLayerV3(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val type: String,
+    val text: String = "",
+    val uri: String? = null,
+    val x: Float = .12f, val y: Float = .12f,
+    val width: Float = .38f, val height: Float = .24f,
+    val rotation: Float = 0f, val opacity: Float = 1f,
+    val visible: Boolean = true, val locked: Boolean = false,
+    val startMs: Long = 0L, val durationMs: Long = 15000L
+)
+private data class SceneDocV3(
+    val id: String, val name: String,
+    val background: Long = 0xFF080710, val aspect: String = "16:9",
+    val layers: List<SceneLayerV3> = emptyList()
+)
+
+private object SceneDocStoreV3 {
+    private const val PREF = "alex_scene_editor_v3"
+    fun load(ctx: Context, names: List<String>): List<SceneDocV3> {
+        val raw = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("docs", null)
+            ?: return names.map { SceneDocV3(UUID.randomUUID().toString(), it) }
+        return runCatching {
+            val a = JSONArray(raw)
+            (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i); val la = o.optJSONArray("layers") ?: JSONArray()
+                val layers = (0 until la.length()).map { j ->
+                    val l = la.getJSONObject(j)
+                    SceneLayerV3(
+                        id=l.optString("id"), name=l.optString("name"), type=l.optString("type"),
+                        text=l.optString("text"), uri=l.optString("uri").takeIf { it.isNotBlank() && it != "null" },
+                        x=l.optDouble("x",.12).toFloat(), y=l.optDouble("y",.12).toFloat(),
+                        width=l.optDouble("w",.38).toFloat(), height=l.optDouble("h",.24).toFloat(),
+                        rotation=l.optDouble("r",0.0).toFloat(), opacity=l.optDouble("o",1.0).toFloat(),
+                        visible=l.optBoolean("v",true), locked=l.optBoolean("k",false),
+                        startMs=l.optLong("start",0), durationMs=l.optLong("duration",15000)
+                    )
+                }
+                SceneDocV3(o.getString("id"),o.getString("name"),o.optLong("bg",0xFF080710),o.optString("aspect","16:9"),layers)
+            }
+        }.getOrElse { names.map { SceneDocV3(UUID.randomUUID().toString(), it) } }
+    }
+    fun save(ctx: Context, docs: List<SceneDocV3>) {
+        val a=JSONArray()
+        docs.forEach { d ->
+            val la=JSONArray()
+            d.layers.forEach { l -> la.put(JSONObject().apply {
+                put("id",l.id);put("name",l.name);put("type",l.type);put("text",l.text);put("uri",l.uri)
+                put("x",l.x.toDouble());put("y",l.y.toDouble());put("w",l.width.toDouble());put("h",l.height.toDouble())
+                put("r",l.rotation.toDouble());put("o",l.opacity.toDouble());put("v",l.visible);put("k",l.locked)
+                put("start",l.startMs);put("duration",l.durationMs)
+            }) }
+            a.put(JSONObject().apply { put("id",d.id);put("name",d.name);put("bg",d.background);put("aspect",d.aspect);put("layers",la) })
+        }
+        ctx.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().putString("docs",a.toString()).apply()
+    }
+}
+
+@Composable
+internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (List<String>)->Unit, onActive: (String)->Unit) {
+    val ctx= LocalContext.current
+    val density= LocalDensity.current
+    var docs by remember { mutableStateOf(SceneDocStoreV3.load(ctx,names)) }
+    var activeId by remember { mutableStateOf(docs.firstOrNull { it.name==activeName }?.id ?: docs.first().id) }
+    var selectedId by remember { mutableStateOf("") }
+    var newName by remember { mutableStateOf("") }
+    var textDraft by remember { mutableStateOf("") }
+    var textDialog by remember { mutableStateOf(false) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var undo by remember { mutableStateOf<List<List<SceneDocV3>>>(emptyList()) }
+    val doc=docs.firstOrNull { it.id==activeId } ?: docs.first()
+    val selected=doc.layers.firstOrNull { it.id==selectedId }
+
+    fun save(next: List<SceneDocV3>) {
+        undo=(undo+listOf(docs)).takeLast(25); docs=next; SceneDocStoreV3.save(ctx,next)
+        onNames(next.map { it.name }); next.firstOrNull { it.id==activeId }?.let { onActive(it.name) }
+    }
+    fun editLayer(layer: SceneLayerV3) {
+        save(docs.map { d -> if(d.id==activeId) d.copy(layers=d.layers.map { if(it.id==layer.id) layer else it }) else d })
+    }
+    fun addLayer(layer: SceneLayerV3) {
+        save(docs.map { if(it.id==activeId) it.copy(layers=it.layers+layer) else it }); selectedId=layer.id
+    }
+    val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if(uri!=null) {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            addLayer(SceneLayerV3(name="Image layer",type=if(uri.toString().endsWith(".gif",true)) "GIF" else "Image",uri=uri.toString(),width=.45f,height=.4f))
+        }
+    }
+    LaunchedEffect(docs) { SceneDocStoreV3.save(ctx,docs) }
+
+    Column(Modifier.fillMaxSize().background(EB).padding(8.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.height(36.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            Text("SCENE COMPOSITOR",color=ET,fontSize=12.sp,fontWeight=FontWeight.Bold)
+            Text("• ${doc.layers.size} layers",color=EM,fontSize=9.sp)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick={if(undo.isNotEmpty()){docs=undo.last();undo=undo.dropLast(1);SceneDocStoreV3.save(ctx,docs)}} ,enabled=undo.isNotEmpty()){Text("Undo")}
+            FilledTonalButton(onClick={textDialog=true}){Text("+ Text",fontSize=9.sp)}
+            FilledTonalButton(onClick={imagePicker.launch(arrayOf("image/*"))}){Text("+ Image / GIF",fontSize=9.sp)}
+        }
+        Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(.8f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(EP).padding(7.dp)) {
+                Text("SCENES",color=EM,fontSize=9.sp,fontWeight=FontWeight.Bold)
+                LazyColumn(Modifier.weight(1f)) {
+                    items(docs,key={it.id}) { d ->
+                        Column(Modifier.fillMaxWidth().padding(vertical=3.dp).clip(RoundedCornerShape(6.dp)).background(if(d.id==activeId)ER else Color.Transparent).clickable { activeId=d.id;selectedId=d.layers.lastOrNull()?.id.orEmpty();onActive(d.name) }.padding(7.dp)) {
+                            Box(Modifier.fillMaxWidth().height(38.dp).background(Color(d.background),RoundedCornerShape(4.dp)),contentAlignment=Alignment.Center){Text("${d.layers.size} LAYERS",color=EM,fontSize=8.sp)}
+                            Text(d.name,color=ET,fontSize=9.sp,maxLines=1)
+                        }
+                    }
+                }
+                OutlinedTextField(newName,{newName=it},label={Text("Scene name")},singleLine=true)
+                TextButton(onClick={if(newName.isNotBlank()){val d=SceneDocV3(UUID.randomUUID().toString(),newName.trim());save(docs+d);activeId=d.id;newName=""}}){Text("+ Add scene")}
+                TextButton(onClick={val d=doc.copy(id=UUID.randomUUID().toString(),name=doc.name+" Copy");save(docs+d);activeId=d.id}){Text("Duplicate")}
+                TextButton(enabled=docs.size>1,onClick={val rest=docs.filterNot{it.id==activeId};save(rest);activeId=rest.first().id}){Text("Delete scene",color=Color(0xFFFF647C))}
+            }
+            Column(Modifier.weight(2.4f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(EP).padding(7.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("PREVIEW • TOUCH TO MOVE",color=EM,fontSize=9.sp,fontWeight=FontWeight.Bold)
+                    Spacer(Modifier.weight(1f));Text(doc.aspect,color=EA,fontSize=9.sp)
+                    TextButton(onClick={zoom=(zoom-.1f).coerceAtLeast(.6f)}){Text("−")}
+                    TextButton(onClick={zoom=(zoom+.1f).coerceAtMost(1.5f)}){Text("+")}
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Color(doc.background))) {
+                    val cw=maxWidth; val ch=maxHeight
+                    doc.layers.filter { it.visible }.forEach { layer ->
+                        var bitmap by remember(layer.id,layer.uri){mutableStateOf<Bitmap?>(null)}
+                        LaunchedEffect(layer.uri) {
+                            bitmap=if(layer.uri!=null && (layer.type=="Image"||layer.type=="GIF")) withContext(Dispatchers.IO) {
+                                runCatching { ctx.contentResolver.openInputStream(Uri.parse(layer.uri))?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
+                            } else null
+                        }
+                        Box(Modifier.offset { IntOffset((cw.toPx()*layer.x).roundToInt(),(ch.toPx()*layer.y).roundToInt()) }
+                            .width(cw*layer.width*zoom).height(ch*layer.height*zoom).alpha(layer.opacity)
+                            .border(if(layer.id==selectedId)2.dp else 1.dp,if(layer.id==selectedId)EA else EM.copy(alpha=.4f))
+                            .pointerInput(layer.id,layer.x,layer.y) {
+                                if(!layer.locked) detectDragGestures { change,drag ->
+                                    change.consume()
+                                    val w=with(density){cw.toPx()}.coerceAtLeast(1f);val h=with(density){ch.toPx()}.coerceAtLeast(1f)
+                                    editLayer(layer.copy(x=(layer.x+drag.x/w).coerceIn(0f,1f-layer.width),y=(layer.y+drag.y/h).coerceIn(0f,1f-layer.height)))
+                                    selectedId=layer.id
+                                }
+                            }.clickable { selectedId=layer.id },contentAlignment=Alignment.Center) {
+                            if(bitmap!=null) Image(bitmap!!.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+                            else if(layer.type=="Text") Text(layer.text,color=ET,fontWeight=FontWeight.Bold,fontSize=18.sp)
+                            else Text(if(layer.type=="Video")"VIDEO CLIP" else layer.name,color=ET,fontSize=10.sp)
+                        }
+                    }
+                }
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    listOf("16:9","9:16","1:1").forEach { ratio -> FilterChip(doc.aspect==ratio,{save(docs.map{if(it.id==activeId)it.copy(aspect=ratio)else it})},label={Text(ratio,fontSize=8.sp)}) }
+                    Spacer(Modifier.weight(1f))
+                    listOf(0xFF080710,0xFF17122A,0xFF202020).forEach { c -> Box(Modifier.padding(2.dp).size(17.dp).background(Color(c),RoundedCornerShape(4.dp)).clickable{save(docs.map{if(it.id==activeId)it.copy(background=c)else it})}) }
+                }
+            }
+            Column(Modifier.weight(.95f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(EP).padding(8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                Text("INSPECTOR",color=EM,fontSize=9.sp,fontWeight=FontWeight.Bold)
+                if(selected==null) Text("Select a layer",color=EM,fontSize=10.sp)
+                else {
+                    OutlinedTextField(selected.name,{editLayer(selected.copy(name=it))},label={Text("Name")},singleLine=true)
+                    if(selected.type=="Text") OutlinedTextField(selected.text,{editLayer(selected.copy(text=it))},label={Text("Text")},maxLines=3)
+                    SceneSlider("X",selected.x){editLayer(selected.copy(x=it.coerceIn(0f,1f-selected.width)))}
+                    SceneSlider("Y",selected.y){editLayer(selected.copy(y=it.coerceIn(0f,1f-selected.height)))}
+                    SceneSlider("Width",selected.width){editLayer(selected.copy(width=it.coerceIn(.05f,1f-selected.x)))}
+                    SceneSlider("Height",selected.height){editLayer(selected.copy(height=it.coerceIn(.05f,1f-selected.y)))}
+                    SceneSlider("Rotation",selected.rotation,-180f..180f){editLayer(selected.copy(rotation=it))}
+                    SceneSlider("Opacity",selected.opacity){editLayer(selected.copy(opacity=it))}
+                    Row(verticalAlignment=Alignment.CenterVertically){Text("Visible",color=ET,modifier=Modifier.weight(1f),fontSize=9.sp);Switch(selected.visible,{editLayer(selected.copy(visible=it))})}
+                    Row(verticalAlignment=Alignment.CenterVertically){Text("Locked",color=ET,modifier=Modifier.weight(1f),fontSize=9.sp);Switch(selected.locked,{editLayer(selected.copy(locked=it))})}
+                    TextButton(onClick={val copy=selected.copy(id=UUID.randomUUID().toString(),name=selected.name+" Copy",x=(selected.x+.04f).coerceAtMost(.8f));addLayer(copy)}){Text("Duplicate")}
+                    TextButton(onClick={save(docs.map{if(it.id==activeId)it.copy(layers=it.layers.filterNot{l->l.id==selected.id})else it});selectedId=""}){Text("Delete",color=Color(0xFFFF647C))}
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().height(145.dp).clip(RoundedCornerShape(9.dp)).background(EP).padding(7.dp)) {
+            Text("MULTI-TRACK TIMELINE  •  CLIP DATA SAVED WITH SCENE",color=EM,fontSize=9.sp,fontWeight=FontWeight.Bold)
+            LazyColumn(Modifier.weight(1f)) {
+                items(doc.layers,key={it.id}) { layer ->
+                    Row(Modifier.fillMaxWidth().height(25.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(layer.type.uppercase(),color=EM,fontSize=8.sp,modifier=Modifier.width(48.dp))
+                        Box(Modifier.weight(1f).fillMaxHeight().background(ER,RoundedCornerShape(4.dp)).clickable{selectedId=layer.id}) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth((layer.durationMs/30000f).coerceIn(.08f,1f)).background(if(layer.id==selectedId)EA else Color(0xFF51446E),RoundedCornerShape(4.dp)),contentAlignment=Alignment.CenterStart){Text(layer.name,color=ET,fontSize=8.sp,maxLines=1)}
+                        }
+                        Text("${layer.durationMs/1000}s",color=EM,fontSize=8.sp,modifier=Modifier.width(32.dp))
+                    }
+                }
+            }
+        }
+    }
+    if(textDialog) AlertDialog(onDismissRequest={textDialog=false},title={Text("Add text layer")},text={OutlinedTextField(textDraft,{textDraft=it},label={Text("Text")})},confirmButton={TextButton(onClick={if(textDraft.isNotBlank())addLayer(SceneLayerV3(name="Text overlay",type="Text",text=textDraft));textDraft="";textDialog=false}){Text("Add")}},dismissButton={TextButton(onClick={textDialog=false}){Text("Cancel")}})
+}
+
+@Composable
+private fun SceneSlider(label:String,value:Float,range:ClosedFloatingPointRange<Float> = 0f..1f,onChange:(Float)->Unit) {
+    Column {
+        Row { Text(label,color=EM,fontSize=8.sp,modifier=Modifier.weight(1f));Text(if(label=="Rotation")"${value.toInt()}°" else "${(value*100).toInt()}%",color=ET,fontSize=8.sp) }
+        Slider(value=value.coerceIn(range.start,range.endInclusive),onValueChange=onChange,valueRange=range)
+    }
+}
