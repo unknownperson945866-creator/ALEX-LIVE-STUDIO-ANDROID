@@ -46,7 +46,7 @@ private val EA = Color(0xFF853BFF)
 private val ET = Color(0xFFF4F0FF)
 private val EM = Color(0xFFAAA3BD)
 
-private data class SceneLayerV3(
+internal data class SceneLayerV3(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val type: String,
@@ -58,14 +58,14 @@ private data class SceneLayerV3(
     val visible: Boolean = true, val locked: Boolean = false,
     val startMs: Long = 0L, val durationMs: Long = 15000L
 )
-private data class SceneDocV3(
+internal data class SceneDocV3(
     val id: String, val name: String,
     val background: Long = 0xFF080710, val aspect: String = "16:9",
     val layers: List<SceneLayerV3> = emptyList()
 )
 private data class EditorSnapshotV3(val docs: List<SceneDocV3>, val activeId: String, val selectedId: String)
 
-private object SceneDocStoreV3 {
+internal object SceneDocStoreV3 {
     private const val PREF = "alex_scene_editor_v3"
     fun load(ctx: Context, names: List<String>): List<SceneDocV3> {
         val raw = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString("docs", null)
