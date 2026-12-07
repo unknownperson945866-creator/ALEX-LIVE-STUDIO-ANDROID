@@ -111,6 +111,7 @@ internal object SceneDocStoreV3 {
 @Composable
 internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (List<String>)->Unit, onActive: (String)->Unit) {
     val ctx= LocalContext.current
+    val density=LocalDensity.current
     SceneRepositoryV3.initialize(ctx, names)
     val repositoryState by SceneRepositoryV3.state.collectAsState()
     val docs = repositoryState.documents
