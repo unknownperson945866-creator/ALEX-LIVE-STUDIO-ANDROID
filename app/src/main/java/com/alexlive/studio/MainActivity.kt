@@ -115,16 +115,10 @@ class MainActivity : ComponentActivity() {
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
             else startService(serviceIntent)
-            setCaptureState(true, "Android screen sharing permission granted. Capture service starting.")
+            // Capture status is observed from StreamEngineBridge after the service confirms it.
         } else {
-            setCaptureState(false, "Screen sharing permission was not granted.")
+            StreamEngineBridge.update(StreamEngineBridge.status.value.copy(message = "Screen sharing permission was not granted."))
         }
-    }
-
-    private var captureStateListener: ((Boolean, String) -> Unit)? = null
-
-    private fun setCaptureState(active: Boolean, message: String) {
-        captureStateListener?.invoke(active, message)
     }
 
     private fun requestScreenCapture() {
@@ -136,34 +130,23 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, ScreenCaptureService::class.java).apply {
             action = ScreenCaptureService.ACTION_STOP
         })
-        setCaptureState(false, "Screen capture stopped.")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            var isCapturing by remember { mutableStateOf(false) }
-            var captureMessage by remember { mutableStateOf("Ready to share your screen.") }
-            captureStateListener = { active, message ->
-                isCapturing = active
-                captureMessage = message
-            }
+            val engineStatus by StreamEngineBridge.status.collectAsState()
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = AppBackground) {
                     V3ApplicationShell(
-                        isCapturing = isCapturing,
-                        captureMessage = captureMessage,
+                        isCapturing = engineStatus.captureActive,
+                        captureMessage = engineStatus.message,
                         onStartCapture = ::requestScreenCapture,
                         onStopCapture = ::stopScreenCapture
                     )
                 }
             }
         }
-    }
-
-    override fun onDestroy() {
-        captureStateListener = null
-        super.onDestroy()
     }
 }
 
