@@ -115,6 +115,7 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
     var newName by remember { mutableStateOf("") }
     var textDraft by remember { mutableStateOf("") }
     var textDialog by remember { mutableStateOf(false) }
+    var mediaError by remember { mutableStateOf("") }
     var zoom by remember { mutableFloatStateOf(1f) }
     var undo by remember { mutableStateOf<List<List<SceneDocV3>>>(emptyList()) }
     val doc=docs.firstOrNull { it.id==activeId } ?: docs.first()
@@ -131,9 +132,13 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
         save(docs.map { if(it.id==activeId) it.copy(layers=it.layers+layer) else it }); selectedId=layer.id
     }
     val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if(uri!=null) {
-            runCatching { ctx.contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            addLayer(SceneLayerV3(name="Image layer",type=if(uri.toString().endsWith(".gif",true)) "GIF" else "Image",uri=uri.toString(),width=.45f,height=.4f))
+        if (uri != null) {
+            mediaError = ""
+            runCatching { SceneMediaStoreV3.import(ctx, uri) }
+                .onSuccess { imported ->
+                    addLayer(SceneLayerV3(name="Image layer", type=imported.type, uri=imported.uri, width=.45f, height=.4f))
+                }
+                .onFailure { mediaError = "Import failed: ${it.message ?: "unknown error"}" }
         }
     }
     LaunchedEffect(docs) { SceneDocStoreV3.save(ctx,docs) }
@@ -142,6 +147,7 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
         Row(Modifier.height(36.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
             Text("SCENE COMPOSITOR",color=ET,fontSize=12.sp,fontWeight=FontWeight.Bold)
             Text("• ${doc.layers.size} layers",color=EM,fontSize=9.sp)
+            if (mediaError.isNotBlank()) Text(mediaError,color=Color(0xFFFF8A80),fontSize=8.sp,maxLines=2)
             Spacer(Modifier.weight(1f))
             TextButton(onClick={if(undo.isNotEmpty()){docs=undo.last();undo=undo.dropLast(1);SceneDocStoreV3.save(ctx,docs)}} ,enabled=undo.isNotEmpty()){Text("Undo")}
             FilledTonalButton(onClick={textDialog=true}){Text("+ Text",fontSize=9.sp)}
@@ -192,6 +198,7 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                             }.clickable { selectedId=layer.id },contentAlignment=Alignment.Center) {
                             if(bitmap!=null) Image(bitmap!!.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
                             else if(layer.type=="Text") Text(layer.text,color=ET,fontWeight=FontWeight.Bold,fontSize=18.sp)
+                            else if (layer.type=="Image" || layer.type=="GIF") Text("MISSING IMAGE • RE-IMPORT",color=Color(0xFFFF8A80),fontSize=9.sp)
                             else Text(if(layer.type=="Video")"VIDEO CLIP" else layer.name,color=ET,fontSize=10.sp)
                         }
                     }
