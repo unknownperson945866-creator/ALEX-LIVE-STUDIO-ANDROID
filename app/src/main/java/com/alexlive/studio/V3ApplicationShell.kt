@@ -56,7 +56,7 @@ private val navs=listOf(Nav("studio","Studio",Icons.Default.Videocam),Nav("scene
     Box(Modifier.weight(1f).fillMaxWidth()){
      when(page){
       "studio"->StudioV3(isCapturing,captureMessage,onStartCapture,onStopCapture,scene,{scene=it},engine.streaming,engine.recording,{if(engine.recording)StreamEngineBridge.stopRecording(ctx)else StreamEngineBridge.startRecording(ctx)},{chat=true},{sound=true},{test=true})
-      "scenes"->ScenesV3(scenes,scene,{scenes=it},{scene=it})
+      "scenes"->ScenesEditorV3(scenes,scene,{scenes=it},{scene=it})
       "sources"->SourcesV3(isCapturing,onStartCapture,onStopCapture)
       "audio"->AudioV3(micMute,{micMute=it;StreamEngineBridge.setMicrophoneVolume(if(it)0f else 1f)},sysMute,{sysMute=it;StreamEngineBridge.setSystemVolume(if(it)0f else 1f)},{StreamEngineBridge.setMicrophoneVolume(it)},{StreamEngineBridge.setSystemVolume(it)})
       "stream"->StreamingV3(isCapturing,engine.streaming,ctx)
