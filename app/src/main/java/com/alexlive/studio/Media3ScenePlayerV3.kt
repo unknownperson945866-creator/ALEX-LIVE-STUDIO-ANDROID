@@ -49,6 +49,9 @@ internal fun Media3ScenePlayerV3(
         exoPlayer.seekTo((sourceStartMs + timelinePositionMs - startMs).coerceAtLeast(0L))
     }
     LaunchedEffect(isPlaying, inRange) {
+        if (isPlaying && inRange) {
+            exoPlayer.seekTo((sourceStartMs + timelinePositionMs - startMs).coerceAtLeast(0L))
+        }
         exoPlayer.playWhenReady = isPlaying && inRange
     }
     if (type == "Video") {
