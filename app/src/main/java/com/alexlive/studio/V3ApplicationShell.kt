@@ -60,7 +60,7 @@ private val navs=listOf(Nav("studio","Studio",Icons.Default.Videocam),Nav("scene
     Row(Modifier.fillMaxWidth().height(52.dp).background(P2).padding(horizontal=15.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(navs.first{it.id==page}.name,color=T,fontWeight=FontWeight.Bold,fontSize=14.sp);Text("ALEX LIVE STUDIO • PRODUCTION WORKSPACE",color=M,fontSize=8.sp)};Pill(if(engine.streaming)"LIVE" else "OFFLINE",if(engine.streaming)R else M);Spacer(Modifier.width(7.dp));Pill(if(engine.recording)"REC" else "REC OFF",if(engine.recording)R else M);Spacer(Modifier.width(7.dp));Pill(if(isCapturing)"CAPTURE" else "NO CAPTURE",if(isCapturing)G else M)}
     Box(Modifier.weight(1f).fillMaxWidth()){
      when(page){
-      "studio"->StudioV3(isCapturing,captureMessage,onStartCapture,onStopCapture,scene,{SceneRepositoryV3.selectSceneByName(it)},engine.streaming,engine.recording,{if(engine.recording)StreamEngineBridge.stopRecording(ctx)else StreamEngineBridge.startRecording(ctx)},{chat=true},{sound=true},{test=true})
+      "studio"->StudioV3(isCapturing,captureMessage,onStartCapture,onStopCapture,scene,sceneState.activeScene,{SceneRepositoryV3.selectSceneByName(it)},engine.streaming,engine.recording,{if(engine.recording)StreamEngineBridge.stopRecording(ctx)else StreamEngineBridge.startRecording(ctx)},{chat=true},{sound=true},{test=true})
       "scenes"->ScenesEditorV3(scenes,scene,{},{SceneRepositoryV3.selectSceneByName(it)})
       "sources"->SourcesV3(isCapturing,onStartCapture,onStopCapture)
       "audio"->AudioV3(micMute,{micMute=it;StreamEngineBridge.setMicrophoneVolume(if(it)0f else 1f)},sysMute,{sysMute=it;StreamEngineBridge.setSystemVolume(if(it)0f else 1f)},{StreamEngineBridge.setMicrophoneVolume(it)},{StreamEngineBridge.setSystemVolume(it)})
@@ -101,11 +101,11 @@ private val navs=listOf(Nav("studio","Studio",Icons.Default.Videocam),Nav("scene
 @Composable private fun Action(label:String,icon:ImageVector,color:Color=A,click:()->Unit,modifier:Modifier=Modifier){Button(onClick=click,modifier=modifier.heightIn(min=40.dp),colors=ButtonDefaults.buttonColors(containerColor=color),shape=RoundedCornerShape(9.dp),contentPadding=PaddingValues(8.dp)){Icon(icon,null,modifier=Modifier.size(15.dp));Spacer(Modifier.width(5.dp));Text(label,fontSize=10.sp,maxLines=1)}}
 @Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier){Panel(modifier){Text(label,color=M,fontSize=8.sp,fontWeight=FontWeight.Bold);Text(value,color=T,fontWeight=FontWeight.Bold,fontSize=12.sp)}}
 
-@Composable private fun StudioV3(c:Boolean,msg:String,start:()->Unit,stop:()->Unit,scene:String,setScene:(String)->Unit,streaming:Boolean,rec:Boolean,toggleRec:()->Unit,chat:()->Unit,sound:()->Unit,test:()->Unit){
+@Composable private fun StudioV3(c:Boolean,msg:String,start:()->Unit,stop:()->Unit,scene:String,activeDoc:SceneDocV3?,setScene:(String)->Unit,streaming:Boolean,rec:Boolean,toggleRec:()->Unit,chat:()->Unit,sound:()->Unit,test:()->Unit){
  Column(Modifier.fillMaxSize().padding(13.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
   Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(9.dp)){
    Column(Modifier.weight(2.5f),verticalArrangement=Arrangement.spacedBy(8.dp)){
-    Panel(Modifier.weight(1f).fillMaxWidth()){Box(Modifier.fillMaxSize().background(Color(0xFF080710),RoundedCornerShape(8.dp)),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.Monitor,null,tint=A,modifier=Modifier.size(44.dp));Text(if(c)"SCREEN CAPTURE ACTIVE" else "LIVE PREVIEW CANVAS",color=T,fontWeight=FontWeight.Bold);Text("Scene • $scene",color=L,fontSize=10.sp);Text("Preview compositor integration pending",color=M,fontSize=10.sp)}}}
+    Panel(Modifier.weight(1f).fillMaxWidth()){if(activeDoc!=null)SceneCompositionRendererV3(activeDoc,Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color(0xFF080710),RoundedCornerShape(8.dp)),contentAlignment=Alignment.Center){Text("No active scene",color=M)}}
     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Action(if(c)"Stop Capture" else "Start Capture",Icons.Default.ScreenShare,if(c)R else A,if(c)stop else start,Modifier.weight(1f));Action(if(rec)"Stop REC" else "Record",Icons.Default.FiberManualRecord,E,toggleRec,Modifier.weight(1f));Action("Chat",Icons.Default.Chat,E,chat,Modifier.weight(1f));Action("Sound",Icons.Default.GraphicEq,E,sound,Modifier.weight(1f))}
     Text(msg,color=M,fontSize=10.sp)
    }
