@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = AppBackground) {
-                    AlexLiveApp(
+                    V3ApplicationShell(
                         isCapturing = isCapturing,
                         captureMessage = captureMessage,
                         onStartCapture = ::requestScreenCapture,
