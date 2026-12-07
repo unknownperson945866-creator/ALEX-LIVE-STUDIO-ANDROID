@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -179,7 +180,7 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                             } else null
                         }
                         Box(Modifier.offset { IntOffset((cw.toPx()*layer.x).roundToInt(),(ch.toPx()*layer.y).roundToInt()) }
-                            .width(cw*layer.width*zoom).height(ch*layer.height*zoom).alpha(layer.opacity)
+                            .width(cw*layer.width*zoom).height(ch*layer.height*zoom).graphicsLayer { rotationZ = layer.rotation }.alpha(layer.opacity)
                             .border(if(layer.id==selectedId)2.dp else 1.dp,if(layer.id==selectedId)EA else EM.copy(alpha=.4f))
                             .pointerInput(layer.id,layer.x,layer.y) {
                                 if(!layer.locked) detectDragGestures { change,drag ->
