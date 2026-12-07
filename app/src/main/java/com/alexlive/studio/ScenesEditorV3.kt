@@ -165,6 +165,17 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
     fun editLayer(layer: SceneLayerV3) {
         save(docs.map { d -> if(d.id==activeId) d.copy(layers=d.layers.map { if(it.id==layer.id) layer else it }) else d })
     }
+    fun commitLayerGesture(before: SceneLayerV3, after: SceneLayerV3) {
+        val currentDocs = SceneRepositoryV3.state.value.documents
+        val beforeDocs = currentDocs.map { d ->
+            if (d.id == activeId) d.copy(layers = d.layers.map { if (it.id == before.id) before else it }) else d
+        }
+        undo = (undo + EditorSnapshotV3(beforeDocs, activeId, selectedId)).takeLast(40)
+        redo = emptyList()
+        SceneRepositoryV3.publish(currentDocs, activeId, selectedId)
+        cleanupManagedMedia(currentDocs)
+        onNames(currentDocs.map { it.name })
+    }
     fun addLayer(layer: SceneLayerV3) {
         save(docs.map { if(it.id==activeId) it.copy(layers=it.layers+layer) else it })
         SceneRepositoryV3.selectLayer(layer.id)
@@ -225,7 +236,8 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                     selectedLayerId = selectedId,
                     zoom = zoom,
                     onLayerSelected = { SceneRepositoryV3.selectLayer(it) },
-                    onLayerChanged = { editLayer(it) }
+                    onLayerPreview = { SceneRepositoryV3.previewLayer(it) },
+                    onLayerGestureFinished = { before, after -> commitLayerGesture(before, after) }
                 )
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     listOf("16:9","9:16","1:1").forEach { ratio -> FilterChip(doc.aspect==ratio,{save(docs.map{if(it.id==activeId)it.copy(aspect=ratio)else it})},label={Text(ratio,fontSize=8.sp)}) }
