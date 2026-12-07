@@ -51,6 +51,7 @@ internal fun SceneCompositionRendererV3(
         val canvasWidthPx = with(density) { canvasWidth.toPx() }
         val canvasHeightPx = with(density) { canvasHeight.toPx() }
         Box(Modifier.width(canvasWidth).height(canvasHeight).align(Alignment.Center)
+            .graphicsLayer { scaleX = zoom; scaleY = zoom }
             .background(Color(document.background), RoundedCornerShape(6.dp))) {
             document.layers.filter { it.visible || it.type == "Audio" }.forEach { sourceLayer ->
                 val layer = sourceLayer
@@ -77,8 +78,8 @@ internal fun SceneCompositionRendererV3(
                 val selected = layer.id == selectedLayerId && onLayerGestureFinished != null
                 Box(
                     Modifier.offset { IntOffset((canvasWidthPx*liveX).roundToInt(),(canvasHeightPx*liveY).roundToInt()) }
-                        .width((canvasWidth*liveW*zoom).coerceAtLeast(8.dp))
-                        .height((canvasHeight*liveH*zoom).coerceAtLeast(8.dp))
+                        .width((canvasWidth*liveW).coerceAtLeast(8.dp))
+                        .height((canvasHeight*liveH).coerceAtLeast(8.dp))
                         .graphicsLayer { rotationZ=liveRotation }
                         .alpha(if (layer.visible) layer.opacity else 0f)
                         .border(if(selected)2.dp else 1.dp,if(selected)Color(0xFF853BFF) else Color(0xFFAAA3BD).copy(alpha=.35f))
