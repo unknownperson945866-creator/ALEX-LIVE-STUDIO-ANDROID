@@ -216,33 +216,14 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                     TextButton(onClick={zoom=(zoom-.1f).coerceAtLeast(.6f)}){Text("−")}
                     TextButton(onClick={zoom=(zoom+.1f).coerceAtMost(1.5f)}){Text("+")}
                 }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Color(doc.background))) {
-                    val cw=maxWidth; val ch=maxHeight
-                    doc.layers.filter { it.visible }.forEach { layer ->
-                        var bitmap by remember(layer.id,layer.uri){mutableStateOf<Bitmap?>(null)}
-                        LaunchedEffect(layer.uri) {
-                            bitmap=if(layer.uri!=null && (layer.type=="Image"||layer.type=="GIF")) withContext(Dispatchers.IO) {
-                                runCatching { ctx.contentResolver.openInputStream(Uri.parse(layer.uri))?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
-                            } else null
-                        }
-                        Box(Modifier.offset { IntOffset((cw.toPx()*layer.x).roundToInt(),(ch.toPx()*layer.y).roundToInt()) }
-                            .width(cw*layer.width*zoom).height(ch*layer.height*zoom).graphicsLayer { rotationZ = layer.rotation }.alpha(layer.opacity)
-                            .border(if(layer.id==selectedId)2.dp else 1.dp,if(layer.id==selectedId)EA else EM.copy(alpha=.4f))
-                            .pointerInput(layer.id,layer.x,layer.y) {
-                                if(!layer.locked) detectDragGestures { change,drag ->
-                                    change.consume()
-                                    val w=with(density){cw.toPx()}.coerceAtLeast(1f);val h=with(density){ch.toPx()}.coerceAtLeast(1f)
-                                    editLayer(layer.copy(x=(layer.x+drag.x/w).coerceIn(0f,1f-layer.width),y=(layer.y+drag.y/h).coerceIn(0f,1f-layer.height)))
-                                    selectedId=layer.id
-                                }
-                            }.clickable { selectedId=layer.id;SceneRepositoryV3.selectLayer(layer.id) },contentAlignment=Alignment.Center) {
-                            if(bitmap!=null) Image(bitmap!!.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
-                            else if(layer.type=="Text") Text(layer.text,color=ET,fontWeight=FontWeight.Bold,fontSize=18.sp)
-                            else if (layer.type=="Image" || layer.type=="GIF") Text("MISSING IMAGE • RE-IMPORT",color=Color(0xFFFF8A80),fontSize=9.sp)
-                            else Text(if(layer.type=="Video")"VIDEO CLIP" else layer.name,color=ET,fontSize=10.sp)
-                        }
-                    }
-                }
+                SceneCompositionRendererV3(
+                    document = doc,
+                    modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(6.dp)),
+                    selectedLayerId = selectedId,
+                    zoom = zoom,
+                    onLayerSelected = { selectedId = it; SceneRepositoryV3.selectLayer(it) },
+                    onLayerChanged = { editLayer(it) }
+                )
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     listOf("16:9","9:16","1:1").forEach { ratio -> FilterChip(doc.aspect==ratio,{save(docs.map{if(it.id==activeId)it.copy(aspect=ratio)else it})},label={Text(ratio,fontSize=8.sp)}) }
                     Spacer(Modifier.weight(1f))
