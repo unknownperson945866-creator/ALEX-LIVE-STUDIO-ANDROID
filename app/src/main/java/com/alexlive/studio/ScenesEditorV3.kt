@@ -154,7 +154,7 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
         SceneRepositoryV3.publish(snapshot.docs, restoredActive, restoredLayer)
         cleanupManagedMedia(snapshot.docs)
         onNames(snapshot.docs.map { it.name })
-        docs.firstOrNull { it.id == activeId }?.let { onActive(it.name) }
+        snapshot.docs.firstOrNull { it.id == restoredActive }?.let { onActive(it.name) }
     }
     fun undoOnce() {
         if (undo.isNotEmpty()) {
