@@ -92,7 +92,7 @@ internal fun SceneCompositionRendererV3(
                                         val finalLayer=layer.copy(x=liveX,y=liveY)
                                         latestCommit?.invoke(layer,finalLayer)
                                     },
-                                    onDragCancel = { gestureActive=false; liveX=layer.x; liveY=layer.y },
+                                    onDragCancel = { gestureActive=false; liveX=layer.x; liveY=layer.y; latestPreview?.invoke(layer) },
                                     onDrag = { change,drag ->
                                         change.consume()
                                         // Deltas are local to the composition canvas; the object keeps its original finger offset.
@@ -127,7 +127,7 @@ internal fun SceneCompositionRendererV3(
                             detectDragGestures(
                                 onDragStart={onLayerSelected(layer.id);gestureActive=true},
                                 onDragEnd={gestureActive=false;latestCommit?.invoke(layer,layer.copy(width=liveW,height=liveH))},
-                                onDragCancel={gestureActive=false;liveW=layer.width;liveH=layer.height},
+                                onDragCancel={gestureActive=false;liveW=layer.width;liveH=layer.height;latestPreview?.invoke(layer)},
                                 onDrag={change,drag->
                                     change.consume()
                                     liveW=(liveW+drag.x/canvasWidthPx.coerceAtLeast(1f)).coerceIn(.04f,1f-liveX)
@@ -143,7 +143,7 @@ internal fun SceneCompositionRendererV3(
                             detectDragGestures(
                                 onDragStart={onLayerSelected(layer.id);gestureActive=true;accumulated=0f},
                                 onDragEnd={gestureActive=false;latestCommit?.invoke(layer,layer.copy(rotation=liveRotation))},
-                                onDragCancel={gestureActive=false;liveRotation=layer.rotation},
+                                onDragCancel={gestureActive=false;liveRotation=layer.rotation;latestPreview?.invoke(layer)},
                                 onDrag={change,drag->
                                     change.consume();accumulated+=drag.x-drag.y
                                     liveRotation=(liveRotation+accumulated*.35f).let { accumulated=0f;it }
