@@ -3,7 +3,7 @@ name: Android Debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, v3-master-purple-redesign ]
 
 permissions:
   contents: read
