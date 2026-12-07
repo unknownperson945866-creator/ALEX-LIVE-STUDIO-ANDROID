@@ -24,8 +24,12 @@ internal object SceneRepositoryV3 {
         if (appContext != null) return
         appContext = context.applicationContext
         val docs = SceneDocStoreV3.load(appContext!!, defaultNames)
-        val active = docs.firstOrNull()?.id.orEmpty()
-        mutableState.value = SceneWorkspaceStateV3(docs, active, "")
+        val preferences = appContext!!.getSharedPreferences("alex_scene_editor_v3", Context.MODE_PRIVATE)
+        val savedActive = preferences.getString("active_scene_id", null)
+        val active = savedActive?.takeIf { id -> docs.any { it.id == id } } ?: docs.firstOrNull()?.id.orEmpty()
+        val selected = preferences.getString("selected_layer_id", "").orEmpty()
+        val safeSelected = selected.takeIf { id -> docs.any { d -> d.id == active && d.layers.any { it.id == id } } }.orEmpty()
+        mutableState.value = SceneWorkspaceStateV3(docs, active, safeSelected)
         if (docs.isNotEmpty()) SceneDocStoreV3.save(appContext!!, docs)
     }
 
@@ -37,7 +41,13 @@ internal object SceneRepositoryV3 {
         val safeActive = activeSceneId.takeIf { id -> safeDocs.any { it.id == id } } ?: safeDocs.first().id
         val safeLayer = selectedLayerId.takeIf { id -> safeDocs.any { d -> d.id == safeActive && d.layers.any { it.id == id } } }.orEmpty()
         mutableState.value = SceneWorkspaceStateV3(safeDocs, safeActive, safeLayer)
-        appContext?.let { SceneDocStoreV3.save(it, safeDocs) }
+        appContext?.let {
+            SceneDocStoreV3.save(it, safeDocs)
+            it.getSharedPreferences("alex_scene_editor_v3", Context.MODE_PRIVATE).edit()
+                .putString("active_scene_id", safeActive)
+                .putString("selected_layer_id", safeLayer)
+                .apply()
+        }
     }
 
     fun selectScene(sceneId: String) {
