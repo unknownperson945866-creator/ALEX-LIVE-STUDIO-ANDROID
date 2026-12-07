@@ -123,12 +123,19 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
     val doc=docs.firstOrNull { it.id==activeId } ?: docs.first()
     val selected=doc.layers.firstOrNull { it.id==selectedId }
 
+    fun cleanupManagedMedia() {
+        val retainedDocs = listOf(docs) + undo.map { it.docs } + redo.map { it.docs }
+        val retainedUris = retainedDocs.flatMap { it }.flatMap { it.layers }.mapNotNull { it.uri }.toSet()
+        SceneMediaStoreV3.cleanupUnreferenced(ctx, retainedUris)
+    }
+
     fun save(next: List<SceneDocV3>) {
         undo = (undo + EditorSnapshotV3(docs, activeId, selectedId)).takeLast(40)
         redo = emptyList()
         docs = next
         SceneDocStoreV3.save(ctx, next)
         SceneRepositoryV3.publish(next, activeId, selectedId)
+        cleanupManagedMedia()
         onNames(next.map { it.name })
         next.firstOrNull { it.id == activeId }?.let { onActive(it.name) }
     }
@@ -138,6 +145,7 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
         selectedId = snapshot.selectedId.takeIf { id -> snapshot.docs.any { d -> d.id == activeId && d.layers.any { it.id == id } } }.orEmpty()
         SceneDocStoreV3.save(ctx, docs)
         SceneRepositoryV3.publish(docs, activeId, selectedId)
+        cleanupManagedMedia()
         onNames(docs.map { it.name })
         docs.firstOrNull { it.id == activeId }?.let { onActive(it.name) }
     }
