@@ -30,7 +30,7 @@ internal fun Media3ScenePlayerV3(
 ) {
     val context = LocalContext.current
     var error by remember(uri) { mutableStateOf<String?>(null) }
-    val player = remember(uri) {
+    val exoPlayer = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
             prepare()
@@ -42,13 +42,13 @@ internal fun Media3ScenePlayerV3(
             })
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
     val inRange = timelinePositionMs >= startMs && timelinePositionMs < startMs + durationMs
     LaunchedEffect(seekToken) {
-        player.seekTo((timelinePositionMs - startMs).coerceAtLeast(0L))
+        exoPlayer.seekTo((timelinePositionMs - startMs).coerceAtLeast(0L))
     }
     LaunchedEffect(isPlaying, inRange) {
-        player.playWhenReady = isPlaying && inRange
+        exoPlayer.playWhenReady = isPlaying && inRange
     }
     if (type == "Video") {
         if (error != null) {
@@ -61,11 +61,11 @@ internal fun Media3ScenePlayerV3(
                 factory={ viewContext ->
                     PlayerView(viewContext).apply {
                         useController = false
-                        player = this@Media3ScenePlayerV3.player
+                        player = exoPlayer
                         setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                     }
                 },
-                update={ it.player = player }
+                update={ it.player = exoPlayer }
             )
         }
     } else {
