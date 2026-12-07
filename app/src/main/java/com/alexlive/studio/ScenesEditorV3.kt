@@ -11,9 +11,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -123,6 +125,7 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
     var timelinePlaying by remember { mutableStateOf(false) }
     var timelineSeekToken by remember { mutableLongStateOf(0L) }
     var timelineZoom by remember { mutableFloatStateOf(1f) }
+    val timelineScroll = rememberScrollState()
     var undo by remember { mutableStateOf<List<EditorSnapshotV3>>(emptyList()) }
     var redo by remember { mutableStateOf<List<EditorSnapshotV3>>(emptyList()) }
     val doc=docs.firstOrNull { it.id==activeId } ?: docs.first()
@@ -289,20 +292,72 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().height(145.dp).clip(RoundedCornerShape(9.dp)).background(EP).padding(7.dp)) {
-            Text("MULTI-TRACK TIMELINE  •  CLIP DATA SAVED WITH SCENE",color=EM,fontSize=9.sp,fontWeight=FontWeight.Bold)
-            LazyColumn(Modifier.weight(1f)) {
-                items(doc.layers,key={it.id}) { layer ->
-                    Row(Modifier.fillMaxWidth().height(25.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(layer.type.uppercase(),color=EM,fontSize=8.sp,modifier=Modifier.width(48.dp))
-                        Box(Modifier.weight(1f).fillMaxHeight().background(ER,RoundedCornerShape(4.dp)).clickable{SceneRepositoryV3.selectLayer(layer.id)}) {
-                            Box(Modifier.fillMaxHeight().fillMaxWidth((layer.durationMs/30000f).coerceIn(.08f,1f)).background(if(layer.id==selectedId)EA else Color(0xFF51446E),RoundedCornerShape(4.dp)),contentAlignment=Alignment.CenterStart){Text(layer.name,color=ET,fontSize=8.sp,maxLines=1)}
+        Column(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(9.dp)).background(EP).padding(7.dp)) {
+            val endMs = (doc.layers.maxOfOrNull { it.startMs + it.durationMs } ?: 60000L).coerceAtLeast(60000L)
+            val pixelsPerSecond = 80f * timelineZoom
+            val timelineContentWidth = (maxOf(60f, endMs / 1000f + 15f) * pixelsPerSecond).dp
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                Text("TIMELINE",color=EM,fontSize=9.sp,fontWeight=FontWeight.Bold)
+                Text("${timelinePositionMs/1000}s / ${endMs/1000}s",color=ET,fontSize=9.sp)
+                TextButton(onClick={timelinePlaying=!timelinePlaying}){Text(if(timelinePlaying)"Pause" else "Play")}
+                TextButton(onClick={timelineZoom=(timelineZoom/1.2f).coerceAtLeast(.4f)}){Text("−")}
+                TextButton(onClick={timelineZoom=(timelineZoom*1.2f).coerceAtMost(3f)}){Text("+")}
+                TextButton(enabled=selected!=null,onClick={
+                    selected?.let { clip ->
+                        val splitAt=(timelinePositionMs-clip.startMs).coerceIn(1L,clip.durationMs-1L)
+                        if (clip.durationMs>2L) {
+                            val first=clip.copy(durationMs=splitAt)
+                            val second=clip.copy(id=UUID.randomUUID().toString(),name=clip.name+" B",startMs=clip.startMs+splitAt,durationMs=clip.durationMs-splitAt,sourceStartMs=clip.sourceStartMs+splitAt)
+                            save(docs.map { d -> if(d.id==activeId)d.copy(layers=d.layers.flatMap { if(it.id==clip.id) listOf(first,second) else listOf(it) }) else d })
+                            SceneRepositoryV3.selectLayer(second.id)
                         }
-                        Text("${layer.durationMs/1000}s",color=EM,fontSize=8.sp,modifier=Modifier.width(32.dp))
+                    }
+                }){Text("Split")}
+                TextButton(enabled=selected!=null,onClick={selected?.let{clip->val copy=clip.copy(id=UUID.randomUUID().toString(),name=clip.name+" Copy",startMs=clip.startMs+clip.durationMs);save(docs.map{d->if(d.id==activeId)d.copy(layers=d.layers+copy)else d});SceneRepositoryV3.selectLayer(copy.id)}}){Text("Duplicate")}
+                TextButton(enabled=selected!=null,onClick={selected?.let{clip->save(docs.map{d->if(d.id==activeId)d.copy(layers=d.layers.filterNot{it.id==clip.id})else d});SceneRepositoryV3.selectLayer("")}}){Text("Delete")}
+            }
+            Slider(value=timelinePositionMs.coerceIn(0L,endMs).toFloat(),onValueChange={timelinePositionMs=it.toLong();timelineSeekToken++},valueRange=0f..endMs.toFloat())
+            LazyColumn(Modifier.weight(1f)) {
+                items(doc.layers,key={it.id}) { clip ->
+                    Row(Modifier.fillMaxWidth().height(30.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(when(clip.type){"Video"->"VIDEO";"Audio"->"AUDIO";"Image","GIF","Text"->"OVERLAY";else->clip.type.uppercase()},
+                            color=if(clip.type=="Audio")Color(0xFF72CFA5) else EM,fontSize=8.sp,modifier=Modifier.width(58.dp))
+                        Box(Modifier.weight(1f).height(25.dp).horizontalScroll(timelineScroll)) {
+                            Box(Modifier.width(timelineContentWidth).height(25.dp)) {
+                                Box(Modifier.offset(x=(clip.startMs/1000f*pixelsPerSecond).dp).width((clip.durationMs/1000f*pixelsPerSecond).coerceAtLeast(28f).dp).fillMaxHeight()
+                                    .background(if(clip.id==selectedId)EA else if(clip.type=="Audio")Color(0xFF286C59) else Color(0xFF51446E),RoundedCornerShape(5.dp))
+                                    .pointerInput(clip.id,timelineZoom) {
+                                        var dx=0f
+                                        detectDragGestures(onDragStart={SceneRepositoryV3.selectLayer(clip.id);dx=0f},onDragEnd={
+                                            val shift=(dx/(density.density*pixelsPerSecond)*1000f).toLong()
+                                            if(shift!=0L) save(docs.map{d->if(d.id==activeId)d.copy(layers=d.layers.map{if(it.id==clip.id)it.copy(startMs=(clip.startMs+shift).coerceAtLeast(0L))else it})else d})
+                                        },onDrag={change,drag->change.consume();dx+=drag.x})
+                                    },contentAlignment=Alignment.CenterStart) {
+                                    Text(clip.name+"  ${clip.durationMs/1000}s",color=Color.White,fontSize=8.sp,maxLines=1)
+                                    Box(Modifier.align(Alignment.CenterStart).width(12.dp).fillMaxHeight().pointerInput(clip.id,timelineZoom) {
+                                        var dx=0f
+                                        detectDragGestures(onDragStart={SceneRepositoryV3.selectLayer(clip.id);dx=0f},onDragEnd={
+                                            val delta=(dx/(density.density*pixelsPerSecond)*1000f).toLong().coerceAtMost(clip.durationMs-100L)
+                                            if(delta>0)save(docs.map{d->if(d.id==activeId)d.copy(layers=d.layers.map{if(it.id==clip.id)it.copy(startMs=clip.startMs+delta,durationMs=clip.durationMs-delta,sourceStartMs=clip.sourceStartMs+delta)else it})else d})
+                                        },onDrag={change,drag->change.consume();dx+=drag.x})
+                                    }.background(Color.White.copy(alpha=.28f),RoundedCornerShape(topStart=5.dp,bottomStart=5.dp)))
+                                    Box(Modifier.align(Alignment.CenterEnd).width(12.dp).fillMaxHeight().pointerInput(clip.id,timelineZoom) {
+                                        var dx=0f
+                                        detectDragGestures(onDragStart={SceneRepositoryV3.selectLayer(clip.id);dx=0f},onDragEnd={
+                                            val delta=(dx/(density.density*pixelsPerSecond)*1000f).toLong()
+                                            val duration=(clip.durationMs+delta).coerceAtLeast(100L)
+                                            if(duration!=clip.durationMs)save(docs.map{d->if(d.id==activeId)d.copy(layers=d.layers.map{if(it.id==clip.id)it.copy(durationMs=duration)else it})else d})
+                                        },onDrag={change,drag->change.consume();dx+=drag.x})
+                                    }.background(Color.White.copy(alpha=.28f),RoundedCornerShape(topEnd=5.dp,bottomEnd=5.dp)))
+                                }
+                                Box(Modifier.offset(x=(timelinePositionMs/1000f*pixelsPerSecond).dp).width(2.dp).height(25.dp).background(Color(0xFFFF5D77)))
+                            }
+                        }
                     }
                 }
             }
         }
+
     }
     if(textDialog) AlertDialog(onDismissRequest={textDialog=false},title={Text("Add text layer")},text={OutlinedTextField(textDraft,{textDraft=it},label={Text("Text")})},confirmButton={TextButton(onClick={if(textDraft.isNotBlank())addLayer(SceneLayerV3(name="Text overlay",type="Text",text=textDraft));textDraft="";textDialog=false}){Text("Add")}},dismissButton={TextButton(onClick={textDialog=false}){Text("Cancel")}})
 }
