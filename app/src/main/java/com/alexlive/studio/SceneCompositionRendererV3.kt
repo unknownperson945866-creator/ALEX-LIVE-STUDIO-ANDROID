@@ -122,32 +122,46 @@ internal fun SceneCompositionRendererV3(
                         else -> Text(layer.name,color=Color(0xFFF4F0FF),fontSize=10.sp)
                     }
                     if(selected && !layer.locked) {
-                        // Large hit targets remain tablet-friendly while the visible handles stay compact.
-                        Box(Modifier.align(Alignment.BottomEnd).size(30.dp).pointerInput(layer.id,canvasWidthPx,canvasHeightPx) {
-                            detectDragGestures(
-                                onDragStart={onLayerSelected(layer.id);gestureActive=true},
-                                onDragEnd={gestureActive=false;latestCommit?.invoke(layer,layer.copy(width=liveW,height=liveH))},
-                                onDragCancel={gestureActive=false;liveW=layer.width;liveH=layer.height;latestPreview?.invoke(layer)},
-                                onDrag={change,drag->
-                                    change.consume()
-                                    liveW=(liveW+drag.x/canvasWidthPx.coerceAtLeast(1f)).coerceIn(.04f,1f-liveX)
-                                    liveH=(liveH+drag.y/canvasHeightPx.coerceAtLeast(1f)).coerceIn(.04f,1f-liveY)
-                                    latestPreview?.invoke(layer.copy(width=liveW,height=liveH))
-                                }
-                            )
-                        },contentAlignment=Alignment.Center) {
-                            Box(Modifier.size(12.dp).background(Color(0xFFB36BFF),RoundedCornerShape(3.dp)).border(1.dp,Color.White,RoundedCornerShape(3.dp)))
+                        fun previewTransform() = latestPreview?.invoke(layer.copy(x=liveX,y=liveY,width=liveW,height=liveH,rotation=liveRotation))
+                        fun finishTransform() {
+                            gestureActive=false
+                            latestCommit?.invoke(layer,layer.copy(x=liveX,y=liveY,width=liveW,height=liveH,rotation=liveRotation))
                         }
+                        SceneResizeHandleV3(Modifier.align(Alignment.TopStart),onStart={onLayerSelected(layer.id);gestureActive=true},onDelta={dx,dy->
+                            val nx=(liveX+dx/canvasWidthPx.coerceAtLeast(1f)).coerceIn(0f,1f-liveW-.04f)
+                            val ny=(liveY+dy/canvasHeightPx.coerceAtLeast(1f)).coerceIn(0f,1f-liveH-.04f)
+                            liveW=(liveW-dx/canvasWidthPx.coerceAtLeast(1f)).coerceIn(.04f,1f-nx)
+                            liveH=(liveH-dy/canvasHeightPx.coerceAtLeast(1f)).coerceIn(.04f,1f-ny)
+                            liveX=nx;liveY=ny;previewTransform()
+                        },onEnd={finishTransform()})
+                        SceneResizeHandleV3(Modifier.align(Alignment.TopEnd),onStart={onLayerSelected(layer.id);gestureActive=true},onDelta={dx,dy->
+                            liveW=(liveW+dx/canvasWidthPx.coerceAtLeast(1f)).coerceIn(.04f,1f-liveX)
+                            val ny=(liveY+dy/canvasHeightPx.coerceAtLeast(1f)).coerceIn(0f,1f-liveH-.04f)
+                            liveH=(liveH-dy/canvasHeightPx.coerceAtLeast(1f)).coerceIn(.04f,1f-ny)
+                            liveY=ny;previewTransform()
+                        },onEnd={finishTransform()})
+                        SceneResizeHandleV3(Modifier.align(Alignment.BottomStart),onStart={onLayerSelected(layer.id);gestureActive=true},onDelta={dx,dy->
+                            val nx=(liveX+dx/canvasWidthPx.coerceAtLeast(1f)).coerceIn(0f,1f-liveW-.04f)
+                            liveW=(liveW-dx/canvasWidthPx.coerceAtLeast(1f)).coerceIn(.04f,1f-nx)
+                            liveH=(liveH+dy/canvasHeightPx.coerceAtLeast(1f)).coerceIn(.04f,1f-liveY)
+                            liveX=nx;previewTransform()
+                        },onEnd={finishTransform()})
+                        SceneResizeHandleV3(Modifier.align(Alignment.BottomEnd),onStart={onLayerSelected(layer.id);gestureActive=true},onDelta={dx,dy->
+                            liveW=(liveW+dx/canvasWidthPx.coerceAtLeast(1f)).coerceIn(.04f,1f-liveX)
+                            liveH=(liveH+dy/canvasHeightPx.coerceAtLeast(1f)).coerceIn(.04f,1f-liveY)
+                            previewTransform()
+                        },onEnd={finishTransform()})
                         Box(Modifier.align(Alignment.TopCenter).offset(y=(-22).dp).size(30.dp).pointerInput(layer.id,canvasWidthPx,canvasHeightPx) {
                             var accumulated=0f
                             detectDragGestures(
                                 onDragStart={onLayerSelected(layer.id);gestureActive=true;accumulated=0f},
-                                onDragEnd={gestureActive=false;latestCommit?.invoke(layer,layer.copy(rotation=liveRotation))},
+                                onDragEnd={finishTransform()},
                                 onDragCancel={gestureActive=false;liveRotation=layer.rotation;latestPreview?.invoke(layer)},
                                 onDrag={change,drag->
                                     change.consume();accumulated+=drag.x-drag.y
-                                    liveRotation=(liveRotation+accumulated*.35f).let { accumulated=0f;it }
-                                    latestPreview?.invoke(layer.copy(rotation=liveRotation))
+                                    liveRotation+=accumulated*.35f
+                                    accumulated=0f
+                                    previewTransform()
                                 }
                             )
                         },contentAlignment=Alignment.Center) {
@@ -157,5 +171,30 @@ internal fun SceneCompositionRendererV3(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun SceneResizeHandleV3(
+    modifier: Modifier,
+    onStart: () -> Unit,
+    onDelta: (Float, Float) -> Unit,
+    onEnd: () -> Unit
+) {
+    val start by rememberUpdatedState(onStart)
+    val delta by rememberUpdatedState(onDelta)
+    val end by rememberUpdatedState(onEnd)
+    Box(
+        modifier.size(30.dp).pointerInput(Unit) {
+            detectDragGestures(
+                onDragStart = { start() },
+                onDragEnd = { end() },
+                onDrag = { change, drag -> change.consume(); delta(drag.x, drag.y) }
+            )
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(12.dp).background(Color(0xFFB36BFF),RoundedCornerShape(3.dp)).border(1.dp,Color.White,RoundedCornerShape(3.dp)))
     }
 }
