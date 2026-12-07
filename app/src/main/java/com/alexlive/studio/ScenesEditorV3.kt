@@ -248,7 +248,7 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                     Row(verticalAlignment=Alignment.CenterVertically){Text("Visible",color=ET,modifier=Modifier.weight(1f),fontSize=9.sp);Switch(selected.visible,{editLayer(selected.copy(visible=it))})}
                     Row(verticalAlignment=Alignment.CenterVertically){Text("Locked",color=ET,modifier=Modifier.weight(1f),fontSize=9.sp);Switch(selected.locked,{editLayer(selected.copy(locked=it))})}
                     TextButton(onClick={val copy=selected.copy(id=UUID.randomUUID().toString(),name=selected.name+" Copy",x=(selected.x+.04f).coerceAtMost(.8f));addLayer(copy)}){Text("Duplicate")}
-                    TextButton(onClick={save(docs.map{if(it.id==activeId)it.copy(layers=it.layers.filterNot{l->l.id==selected.id})else it});selectedId=""}){Text("Delete",color=Color(0xFFFF647C))}
+                    TextButton(onClick={save(docs.map{if(it.id==activeId)it.copy(layers=it.layers.filterNot{l->l.id==selected.id})else it});SceneRepositoryV3.selectLayer("")}){Text("Delete",color=Color(0xFFFF647C))}
                 }
             }
         }
@@ -258,7 +258,7 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                 items(doc.layers,key={it.id}) { layer ->
                     Row(Modifier.fillMaxWidth().height(25.dp),verticalAlignment=Alignment.CenterVertically) {
                         Text(layer.type.uppercase(),color=EM,fontSize=8.sp,modifier=Modifier.width(48.dp))
-                        Box(Modifier.weight(1f).fillMaxHeight().background(ER,RoundedCornerShape(4.dp)).clickable{selectedId=layer.id}) {
+                        Box(Modifier.weight(1f).fillMaxHeight().background(ER,RoundedCornerShape(4.dp)).clickable{SceneRepositoryV3.selectLayer(layer.id)}) {
                             Box(Modifier.fillMaxHeight().fillMaxWidth((layer.durationMs/30000f).coerceIn(.08f,1f)).background(if(layer.id==selectedId)EA else Color(0xFF51446E),RoundedCornerShape(4.dp)),contentAlignment=Alignment.CenterStart){Text(layer.name,color=ET,fontSize=8.sp,maxLines=1)}
                         }
                         Text("${layer.durationMs/1000}s",color=EM,fontSize=8.sp,modifier=Modifier.width(32.dp))
