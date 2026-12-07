@@ -109,10 +109,11 @@ internal object SceneDocStoreV3 {
 @Composable
 internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (List<String>)->Unit, onActive: (String)->Unit) {
     val ctx= LocalContext.current
-    val density= LocalDensity.current
-    var docs by remember { mutableStateOf(SceneDocStoreV3.load(ctx,names)) }
-    var activeId by remember { mutableStateOf(docs.firstOrNull { it.name==activeName }?.id ?: docs.first().id) }
-    var selectedId by remember { mutableStateOf("") }
+    SceneRepositoryV3.initialize(ctx, names)
+    val repositoryState by SceneRepositoryV3.state.collectAsState()
+    val docs = repositoryState.documents
+    val activeId = repositoryState.activeSceneId
+    val selectedId = repositoryState.selectedLayerId
     var newName by remember { mutableStateOf("") }
     var textDraft by remember { mutableStateOf("") }
     var textDialog by remember { mutableStateOf(false) }
@@ -132,19 +133,15 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
     fun save(next: List<SceneDocV3>) {
         undo = (undo + EditorSnapshotV3(docs, activeId, selectedId)).takeLast(40)
         redo = emptyList()
-        docs = next
-        SceneDocStoreV3.save(ctx, next)
         SceneRepositoryV3.publish(next, activeId, selectedId)
         cleanupManagedMedia()
         onNames(next.map { it.name })
         next.firstOrNull { it.id == activeId }?.let { onActive(it.name) }
     }
     fun restore(snapshot: EditorSnapshotV3) {
-        docs = snapshot.docs
-        activeId = snapshot.activeId.takeIf { id -> snapshot.docs.any { it.id == id } } ?: snapshot.docs.first().id
-        selectedId = snapshot.selectedId.takeIf { id -> snapshot.docs.any { d -> d.id == activeId && d.layers.any { it.id == id } } }.orEmpty()
-        SceneDocStoreV3.save(ctx, docs)
-        SceneRepositoryV3.publish(docs, activeId, selectedId)
+        val restoredActive = snapshot.activeId.takeIf { id -> snapshot.docs.any { it.id == id } } ?: snapshot.docs.first().id
+        val restoredLayer = snapshot.selectedId.takeIf { id -> snapshot.docs.any { d -> d.id == restoredActive && d.layers.any { it.id == id } } }.orEmpty()
+        SceneRepositoryV3.publish(snapshot.docs, restoredActive, restoredLayer)
         cleanupManagedMedia()
         onNames(docs.map { it.name })
         docs.firstOrNull { it.id == activeId }?.let { onActive(it.name) }
@@ -169,8 +166,8 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
         save(docs.map { d -> if(d.id==activeId) d.copy(layers=d.layers.map { if(it.id==layer.id) layer else it }) else d })
     }
     fun addLayer(layer: SceneLayerV3) {
-        save(docs.map { if(it.id==activeId) it.copy(layers=it.layers+layer) else it }); selectedId=layer.id
-        SceneRepositoryV3.publish(docs, activeId, selectedId)
+        save(docs.map { if(it.id==activeId) it.copy(layers=it.layers+layer) else it })
+        SceneRepositoryV3.selectLayer(layer.id)
     }
     val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -182,8 +179,6 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                 .onFailure { mediaError = "Import failed: ${it.message ?: "unknown error"}" }
         }
     }
-    LaunchedEffect(docs) { SceneDocStoreV3.save(ctx,docs) }
-
     Column(Modifier.fillMaxSize().background(EB).padding(8.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Row(Modifier.height(36.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
             Text("SCENE COMPOSITOR",color=ET,fontSize=12.sp,fontWeight=FontWeight.Bold)
@@ -200,21 +195,21 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                 Text("SCENES",color=EM,fontSize=9.sp,fontWeight=FontWeight.Bold)
                 LazyColumn(Modifier.weight(1f)) {
                     items(docs,key={it.id}) { d ->
-                        Column(Modifier.fillMaxWidth().padding(vertical=3.dp).clip(RoundedCornerShape(6.dp)).background(if(d.id==activeId)ER else Color.Transparent) .clickable { activeId=d.id;selectedId=d.layers.lastOrNull()?.id.orEmpty();SceneRepositoryV3.publish(docs,activeId,selectedId);onActive(d.name) }.padding(7.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(vertical=3.dp).clip(RoundedCornerShape(6.dp)).background(if(d.id==activeId)ER else Color.Transparent) .clickable { SceneRepositoryV3.selectScene(d.id);SceneRepositoryV3.selectLayer(d.layers.lastOrNull()?.id.orEmpty());onActive(d.name) }.padding(7.dp)) {
                             Box(Modifier.fillMaxWidth().height(38.dp).background(Color(d.background),RoundedCornerShape(4.dp)),contentAlignment=Alignment.Center){Text("${d.layers.size} LAYERS",color=EM,fontSize=8.sp)}
                             Text(d.name,color=ET,fontSize=9.sp,maxLines=1)
                         }
                     }
                 }
                 OutlinedTextField(newName,{newName=it},label={Text("Scene name")},singleLine=true)
-                TextButton(onClick={if(newName.isNotBlank()){val d=SceneDocV3(UUID.randomUUID().toString(),newName.trim());save(docs+d);activeId=d.id;onActive(d.name);newName=""}}){Text("+ Add scene")}
+                TextButton(onClick={if(newName.isNotBlank()){val d=SceneDocV3(UUID.randomUUID().toString(),newName.trim());save(docs+d);SceneRepositoryV3.selectScene(d.id);onActive(d.name);newName=""}}){Text("+ Add scene")}
                 TextButton(onClick={if(newName.isNotBlank()){val renamed=docs.map{if(it.id==activeId)it.copy(name=newName.trim())else it};save(renamed);onActive(newName.trim());newName=""}}){Text("Rename selected")}
-                TextButton(onClick={val d=doc.copy(id=UUID.randomUUID().toString(),name=doc.name+" Copy",layers=doc.layers.map{it.copy(id=UUID.randomUUID().toString())});save(docs+d);activeId=d.id;selectedId=d.layers.lastOrNull()?.id.orEmpty();onActive(d.name)}){Text("Duplicate")}
+                TextButton(onClick={val d=doc.copy(id=UUID.randomUUID().toString(),name=doc.name+" Copy",layers=doc.layers.map{it.copy(id=UUID.randomUUID().toString())});save(docs+d);SceneRepositoryV3.selectScene(d.id);SceneRepositoryV3.selectLayer(d.layers.lastOrNull()?.id.orEmpty());onActive(d.name)}){Text("Duplicate")}
                 Row {
                     val sceneIndex = docs.indexOfFirst { it.id == activeId }
                     TextButton(enabled=sceneIndex>0,onClick={val i=docs.indexOfFirst{it.id==activeId};val reordered=docs.toMutableList().apply{add(i-1,removeAt(i))};save(reordered)}){Text("↑")}
                     TextButton(enabled=sceneIndex>=0 && sceneIndex<docs.lastIndex,onClick={val i=docs.indexOfFirst{it.id==activeId};val reordered=docs.toMutableList().apply{add(i+1,removeAt(i))};save(reordered)}){Text("↓")}
-                    TextButton(enabled=docs.size>1,onClick={val rest=docs.filterNot{it.id==activeId};save(rest);activeId=rest.first().id;selectedId=rest.first().layers.lastOrNull()?.id.orEmpty();onActive(rest.first().name)}){Text("Delete",color=Color(0xFFFF647C))}
+                    TextButton(enabled=docs.size>1,onClick={val rest=docs.filterNot{it.id==activeId};save(rest);SceneRepositoryV3.selectScene(rest.first().id);SceneRepositoryV3.selectLayer(rest.first().layers.lastOrNull()?.id.orEmpty());onActive(rest.first().name)}){Text("Delete",color=Color(0xFFFF647C))}
                 }
             }
             Column(Modifier.weight(2.4f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(EP).padding(7.dp)) {
@@ -229,7 +224,7 @@ internal fun ScenesEditorV3(names: List<String>, activeName: String, onNames: (L
                     modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(6.dp)),
                     selectedLayerId = selectedId,
                     zoom = zoom,
-                    onLayerSelected = { selectedId = it; SceneRepositoryV3.selectLayer(it) },
+                    onLayerSelected = { SceneRepositoryV3.selectLayer(it) },
                     onLayerChanged = { editLayer(it) }
                 )
                 Row(verticalAlignment=Alignment.CenterVertically) {
