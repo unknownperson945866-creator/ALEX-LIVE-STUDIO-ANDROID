@@ -52,7 +52,7 @@ internal fun SceneCompositionRendererV3(
         val canvasHeightPx = with(density) { canvasHeight.toPx() }
         Box(Modifier.width(canvasWidth).height(canvasHeight).align(Alignment.Center)
             .background(Color(document.background), RoundedCornerShape(6.dp))) {
-            document.layers.filter { it.visible }.forEach { sourceLayer ->
+            document.layers.filter { it.visible || it.type == "Audio" }.forEach { sourceLayer ->
                 val layer = sourceLayer
                 var liveX by remember(layer.id) { mutableFloatStateOf(layer.x) }
                 var liveY by remember(layer.id) { mutableFloatStateOf(layer.y) }
@@ -80,7 +80,7 @@ internal fun SceneCompositionRendererV3(
                         .width((canvasWidth*liveW*zoom).coerceAtLeast(8.dp))
                         .height((canvasHeight*liveH*zoom).coerceAtLeast(8.dp))
                         .graphicsLayer { rotationZ=liveRotation }
-                        .alpha(layer.opacity)
+                        .alpha(if (layer.visible) layer.opacity else 0f)
                         .border(if(selected)2.dp else 1.dp,if(selected)Color(0xFF853BFF) else Color(0xFFAAA3BD).copy(alpha=.35f))
                         .pointerInput(layer.id,canvasWidthPx,canvasHeightPx,layer.locked) {
                             if (!layer.locked && latestCommit != null) {
@@ -107,7 +107,7 @@ internal fun SceneCompositionRendererV3(
                     when {
                         layer.type == "Video" && layer.uri != null -> Media3ScenePlayerV3(
                             uri=layer.uri, type=layer.type, modifier=Modifier.fillMaxSize(),
-                            startMs=layer.startMs, durationMs=layer.durationMs,
+                            startMs=layer.startMs, durationMs=layer.durationMs, sourceStartMs=layer.sourceStartMs,
                             timelinePositionMs=timelinePositionMs, isPlaying=isPlaying, seekToken=seekToken
                         )
                         layer.type == "Audio" && layer.uri != null -> Media3ScenePlayerV3(
