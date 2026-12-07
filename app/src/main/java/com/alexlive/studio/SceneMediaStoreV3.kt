@@ -1,13 +1,14 @@
 package com.alexlive.studio
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import java.io.File
 import java.util.UUID
 
-internal data class ManagedSceneMedia(val uri: String, val type: String)
+internal data class ManagedSceneMedia(val uri: String, val type: String, val durationMs: Long = 15000L)
 
 internal object SceneMediaStoreV3 {
     fun import(context: Context, source: Uri): ManagedSceneMedia {
@@ -34,7 +35,15 @@ internal object SceneMediaStoreV3 {
             val input = resolver.openInputStream(source) ?: error("Android could not open the selected file")
             input.use { stream -> destination.outputStream().use { output -> stream.copyTo(output) } }
             check(destination.isFile && destination.length() > 0L) { "Selected file was empty" }
-            return ManagedSceneMedia(Uri.fromFile(destination).toString(), mediaType)
+            val duration = if (mediaType == "Video" || mediaType == "Audio") {
+                runCatching {
+                    MediaMetadataRetriever().use { retriever ->
+                        retriever.setDataSource(destination.absolutePath)
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                    }
+                }.getOrNull()?.coerceAtLeast(100L) ?: 15000L
+            } else 15000L
+            return ManagedSceneMedia(Uri.fromFile(destination).toString(), mediaType, duration)
         } catch (error: Exception) {
             destination.delete()
             throw IllegalStateException(error.message ?: "Media import failed", error)
