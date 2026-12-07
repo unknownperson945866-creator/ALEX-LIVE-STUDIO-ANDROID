@@ -32,13 +32,18 @@ private data class Nav(val id:String,val name:String,val icon:ImageVector)
 private val navs=listOf(Nav("studio","Studio",Icons.Default.Videocam),Nav("scenes","Scenes & Overlays",Icons.Default.Layers),Nav("sources","Sources",Icons.Default.Tune),Nav("audio","Audio Mixer",Icons.Default.Mic),Nav("stream","Streaming Settings",Icons.Default.CloudUpload),Nav("recordings","Recording Manager",Icons.Default.VideoLibrary),Nav("settings","Settings",Icons.Default.Settings))
 
 @Composable internal fun V3ApplicationShell(isCapturing:Boolean,captureMessage:String,onStartCapture:()->Unit,onStopCapture:()->Unit) {
- var page by remember{mutableStateOf("studio")};var scene by remember{mutableStateOf("Main Gameplay")}
- var scenes by remember{mutableStateOf(listOf("Starting Soon","Main Gameplay","Webcam","Just Chatting","BRB","Ending"))}
+ var page by remember{mutableStateOf("studio")}
+ val defaultSceneNames = remember { listOf("Starting Soon","Main Gameplay","Webcam","Just Chatting","BRB","Ending") }
+ val ctx=LocalContext.current
+ SceneRepositoryV3.initialize(ctx, defaultSceneNames)
+ val sceneState by SceneRepositoryV3.state.collectAsState()
+ val scenes = sceneState.documents.map { it.name }
+ val scene = sceneState.activeScene?.name ?: scenes.firstOrNull().orEmpty()
  var micMute by remember{mutableStateOf(false)};var sysMute by remember{mutableStateOf(false)}
  var bubble by remember{mutableStateOf(true)};var menu by remember{mutableStateOf(false)}
  var chat by remember{mutableStateOf(false)};var sound by remember{mutableStateOf(false)};var test by remember{mutableStateOf(false)}
  var chatDemo by remember{mutableStateOf(false)};var pad by remember{mutableStateOf("")}
- val engine by StreamEngineBridge.status.collectAsState();val ctx=LocalContext.current;val wide=LocalConfiguration.current.screenWidthDp>=850
+ val engine by StreamEngineBridge.status.collectAsState();val wide=LocalConfiguration.current.screenWidthDp>=850
  MaterialTheme(colorScheme=darkColorScheme(background=B,surface=P,primary=A,secondary=L,onSurface=T,onBackground=T)){
   Row(Modifier.fillMaxSize().background(B)){
    Column(Modifier.width(if(wide)218.dp else 176.dp).fillMaxHeight().background(P).border(1.dp,P2).padding(10.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
@@ -55,8 +60,8 @@ private val navs=listOf(Nav("studio","Studio",Icons.Default.Videocam),Nav("scene
     Row(Modifier.fillMaxWidth().height(52.dp).background(P2).padding(horizontal=15.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(navs.first{it.id==page}.name,color=T,fontWeight=FontWeight.Bold,fontSize=14.sp);Text("ALEX LIVE STUDIO • PRODUCTION WORKSPACE",color=M,fontSize=8.sp)};Pill(if(engine.streaming)"LIVE" else "OFFLINE",if(engine.streaming)R else M);Spacer(Modifier.width(7.dp));Pill(if(engine.recording)"REC" else "REC OFF",if(engine.recording)R else M);Spacer(Modifier.width(7.dp));Pill(if(isCapturing)"CAPTURE" else "NO CAPTURE",if(isCapturing)G else M)}
     Box(Modifier.weight(1f).fillMaxWidth()){
      when(page){
-      "studio"->StudioV3(isCapturing,captureMessage,onStartCapture,onStopCapture,scene,{scene=it},engine.streaming,engine.recording,{if(engine.recording)StreamEngineBridge.stopRecording(ctx)else StreamEngineBridge.startRecording(ctx)},{chat=true},{sound=true},{test=true})
-      "scenes"->ScenesEditorV3(scenes,scene,{scenes=it},{scene=it})
+      "studio"->StudioV3(isCapturing,captureMessage,onStartCapture,onStopCapture,scene,{SceneRepositoryV3.selectSceneByName(it)},engine.streaming,engine.recording,{if(engine.recording)StreamEngineBridge.stopRecording(ctx)else StreamEngineBridge.startRecording(ctx)},{chat=true},{sound=true},{test=true})
+      "scenes"->ScenesEditorV3(scenes,scene,{},{SceneRepositoryV3.selectSceneByName(it)})
       "sources"->SourcesV3(isCapturing,onStartCapture,onStopCapture)
       "audio"->AudioV3(micMute,{micMute=it;StreamEngineBridge.setMicrophoneVolume(if(it)0f else 1f)},sysMute,{sysMute=it;StreamEngineBridge.setSystemVolume(if(it)0f else 1f)},{StreamEngineBridge.setMicrophoneVolume(it)},{StreamEngineBridge.setSystemVolume(it)})
       "stream"->StreamingV3(isCapturing,engine.streaming,ctx)
