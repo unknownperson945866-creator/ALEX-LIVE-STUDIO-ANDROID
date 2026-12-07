@@ -75,4 +75,13 @@ internal object SceneRepositoryV3 {
         mutableState.value = current.copy(selectedLayerId = safeId)
         persistSelection(current.activeSceneId, safeId)
     }
+
+    /** In-memory-only updates used during pointer movement; never writes preferences or history. */
+    fun previewLayer(layer: SceneLayerV3) {
+        val current = mutableState.value
+        val active = current.activeScene ?: return
+        if (active.layers.none { it.id == layer.id }) return
+        val updated = active.copy(layers = active.layers.map { if (it.id == layer.id) layer else it })
+        mutableState.value = current.copy(documents = current.documents.map { if (it.id == active.id) updated else it })
+    }
 }
